@@ -23,12 +23,12 @@ npm run build      # สร้าง dist/ (index.html ไฟล์เดีย�
 ## Deploy ขึ้น Apps Script
 
 ```bash
-npm run push                              # build แล้ว clasp push ขึ้นโปรเจกต์ (scriptId ใน .clasp.json)
+npm run deploy -- "ข้อความอธิบายเวอร์ชัน"   # build + push + อัปเดต deployment เดิม (URL ไม่เปลี่ยน) ← ใช้ตัวนี้เป็นหลัก
+npm run push                              # build + push อย่างเดียว (URL /exec ยังเป็นเวอร์ชันเดิม)
 npm run deploy:init                       # ครั้งแรกครั้งเดียว: สร้าง deployment แล้วเก็บ deploymentId ใน .clasp.json
-npm run deploy -- "ข้อความอธิบายเวอร์ชัน"   # ครั้งต่อไป: อัปเดต deployment เดิม (URL ของ Web App ไม่เปลี่ยน)
 ```
 
-`deploy` ไม่ได้ push ให้ ต้องรัน `npm run push` ก่อนทุกครั้ง ไม่อย่างนั้นจะ deploy โค้ดเวอร์ชันเก่า
+ถ้า deploy แล้วหน้าเว็บยังเป็นแบบเดิม ให้กด Ctrl+F5 (browser อาจจำหน้าเก่าไว้)
 
 URL ของ Web App: `https://script.google.com/macros/s/<deploymentId>/exec`
 

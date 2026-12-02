@@ -22,3 +22,6 @@ Thumbs.db
 test-data/
 
 *temp*
+
+# Impeccable (ตั้งค่าเฉพาะเครื่อง: ปิด design hook)
+.impeccable/

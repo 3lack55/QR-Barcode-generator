@@ -1,7 +1,7 @@
 // ตัวช่วยเรียก clasp สำหรับ npm scripts
 //   npm run push                         → build แล้ว clasp push
 //   npm run deploy:init                  → สร้าง deployment ใหม่ แล้วเก็บ deploymentId ไว้ใน .clasp.json
-//   npm run deploy -- "ข้อความ deploy"    → อัปเดต deployment เดิม (URL ของ Web App ไม่เปลี่ยน)
+//   npm run deploy -- "ข้อความ deploy"    → build + push + อัปเดต deployment เดิม (URL ของ Web App ไม่เปลี่ยน)
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -26,6 +26,21 @@ function clasp(args, { capture = false } = {}) {
     process.exit(res.status ?? 1);
   }
   return `${res.stdout || ''}\n${res.stderr || ''}`;
+}
+
+// build หน้าเว็บ (เรียก vite ผ่าน node ตรง ๆ เพราะชื่อโฟลเดอร์มี & ซึ่งทำให้ npm บน Windows สะดุด)
+function build() {
+  const steps = [
+    [path.join(ROOT, 'node_modules/vite/bin/vite.js'), 'build'],
+    [path.join(ROOT, 'scripts/copy-server.js')],
+  ];
+  for (const args of steps) {
+    const res = spawnSync(process.execPath, args, { stdio: 'inherit', cwd: ROOT });
+    if (res.status !== 0) {
+      console.error('\n✖ build ล้มเหลว ยังไม่ได้ push และ deploy');
+      process.exit(res.status ?? 1);
+    }
+  }
 }
 
 function readClaspConfig() {
@@ -55,7 +70,7 @@ const [cmd, ...rest] = process.argv.slice(2);
 switch (cmd) {
   case 'push': {
     clasp(['push', '-f']);
-    console.log('\n✔ push เสร็จแล้ว — ถ้าต้องการให้ Web App เห็นโค้ดใหม่ ให้รัน: npm run deploy -- "ข้อความ"');
+    console.log('\n✔ push เสร็จแล้ว (URL /exec ยังเป็นเวอร์ชันเดิม) — ถ้าต้องการให้ผู้ใช้เห็นโค้ดใหม่ ให้รัน: npm run deploy -- "ข้อความ"');
     break;
   }
 
@@ -90,8 +105,14 @@ switch (cmd) {
       console.error('✖ ยังไม่มี "deploymentId" ใน .clasp.json — รัน npm run deploy:init ก่อน');
       process.exit(1);
     }
+    console.log('▶ 1/3 build');
+    build();
+    console.log('\n▶ 2/3 push ขึ้น Apps Script');
+    clasp(['push', '-f']);
+    console.log('\n▶ 3/3 deploy');
     clasp(['deploy', '-i', id, '-d', message]);
     console.log(`\n✔ deploy แล้ว: https://script.google.com/macros/s/${id}/exec`);
+    console.log('  ถ้าหน้าเว็บยังเป็นแบบเดิม ให้กด Ctrl+F5 เพื่อโหลดใหม่โดยไม่ใช้ cache');
     break;
   }
 
