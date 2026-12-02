@@ -30,6 +30,8 @@ npm run deploy:init                       # ครั้งแรกครั้
 
 ถ้า deploy แล้วหน้าเว็บยังเป็นแบบเดิม ให้กด Ctrl+F5 (browser อาจจำหน้าเก่าไว้)
 
+ชื่อบนแท็บ browser แก้ที่ `<title>` ใน `src/client/index.html` ที่เดียว ตอน build จะคัดลอกไปใส่ `.setTitle()` ใน `dist/Code.js` ให้เอง (Apps Script ใช้ชื่อจาก server ไม่ใช่จาก `<title>`)
+
 URL ของ Web App: `https://script.google.com/macros/s/<deploymentId>/exec`
 
 ### สิทธิ์การเข้าใช้ (`src/server/appsscript.json`)
