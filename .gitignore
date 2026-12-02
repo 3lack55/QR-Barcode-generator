@@ -22,6 +22,3 @@ Thumbs.db
 test-data/
 
 *temp*
-# Impeccable: ภาพหน้าจอชั่วคราวจากการรีวิว
-.impeccable/review/
-.impeccable/mocks/

@@ -50,6 +50,52 @@
             <span>แถวแรกเป็นหัวตาราง (ไม่ต้องตรวจ)</span>
           </label>
         </fieldset>
+
+        <section class="generate" aria-labelledby="step-generate">
+          <h2 class="step" id="step-generate"><span class="step__no">3</span>สร้างรหัส</h2>
+
+          <div class="setting">
+            <span class="setting__label" id="lbl-type">ชนิดรหัส</span>
+            <div class="seg" role="radiogroup" aria-labelledby="lbl-type">
+              <label><input type="radio" name="type" value="both" checked /><span>QR และ Barcode</span></label>
+              <label><input type="radio" name="type" value="qr" /><span>QR อย่างเดียว</span></label>
+              <label><input type="radio" name="type" value="barcode" /><span>Barcode อย่างเดียว</span></label>
+            </div>
+          </div>
+
+          <div class="setting">
+            <span class="setting__label" id="lbl-size">ขนาด</span>
+            <div class="seg" role="radiogroup" aria-labelledby="lbl-size">
+              <label><input type="radio" name="size" value="small" /><span>เล็ก</span></label>
+              <label><input type="radio" name="size" value="medium" checked /><span>กลาง</span></label>
+              <label><input type="radio" name="size" value="large" /><span>ใหญ่</span></label>
+            </div>
+          </div>
+
+          <div class="setting setting--checks">
+            <label class="check" id="wrap-show-text">
+              <input type="checkbox" id="show-text" checked />
+              <span>แสดงเลขบัตรใต้ Barcode</span>
+            </label>
+            <label class="check check--sub" id="wrap-mask">
+              <input type="checkbox" id="mask" />
+              <span>ซ่อนเลขบางส่วน (แสดงเป็น 1-XXXX-XXXXX-70-8)</span>
+            </label>
+            <label class="check" id="wrap-skip" hidden>
+              <input type="checkbox" id="skip" checked />
+              <span id="skip-text">ข้ามรายการที่ต้องแก้ไข</span>
+            </label>
+          </div>
+
+          <div class="generate__action">
+            <button type="button" class="btn btn--primary" id="btn-generate" disabled>สร้างรหัส</button>
+            <button type="button" class="btn btn--quiet" id="btn-cancel" hidden>ยกเลิก</button>
+          </div>
+          <div class="progress" id="progress" hidden>
+            <div class="progress__bar"><span id="progress-fill"></span></div>
+          </div>
+          <p class="generate__note" id="generate-note" role="status" aria-live="polite">วางข้อมูลก่อน แล้วปุ่มนี้จะใช้ได้</p>
+        </section>
       </section>
 
       <section class="pane pane--result" aria-labelledby="step-check">
@@ -80,8 +126,8 @@
               <thead>
                 <tr>
                   <th scope="col" class="ledger__no">แถว</th>
-                  <th scope="col">เลขบัตรประชาชน</th>
-                  <th scope="col" class="ledger__extra" id="th-extra">ข้อมูลอื่น</th>
+                  <th scope="col" id="th-serial">เลขบัตรประชาชน</th>
+                  <th scope="col" class="ledger__codes" id="th-codes" hidden>รหัส</th>
                   <th scope="col" class="ledger__stub">สถานะ</th>
                 </tr>
               </thead>
@@ -92,6 +138,15 @@
         </div>
       </section>
     </main>
+
+    <dialog class="viewer" id="viewer" aria-labelledby="viewer-title">
+      <div class="viewer__head">
+        <h2 class="viewer__title" id="viewer-title"></h2>
+        <button type="button" class="btn btn--quiet viewer__close" id="viewer-close">ปิด</button>
+      </div>
+      <div class="viewer__body" id="viewer-body"></div>
+      <p class="viewer__hint">ภาพขนาดจริงตามที่ตั้งไว้ ใช้สแกนทดสอบจากหน้าจอได้</p>
+    </dialog>
 
     <script type="module" src="./main.js"></script>
   </body>

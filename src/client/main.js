@@ -5,6 +5,8 @@ import { validateIds, STATUS } from './validator.js';
 import { describeStatus } from './messages.js';
 import { ICONS, hydrateIcons } from './icons.js';
 import { sampleText } from './sample.js';
+import { PRESETS, selectTargets, formatId } from './codes.js';
+import { generateAll } from './generator.js';
 
 const MAX_ROWS = 2000;
 const GROUPS = [1, 4, 5, 2, 1]; // รูปแบบเลขบัตร 1-2345-67890-12-3
@@ -24,9 +26,25 @@ const el = {
   alerts: $('alerts'),
   breakdown: $('breakdown'),
   rows: $('rows'),
-  thExtra: $('th-extra'),
+  thSerial: $('th-serial'),
   filterEmpty: $('filter-empty'),
   filters: document.querySelectorAll('.filter'),
+  thCodes: $('th-codes'),
+  showText: $('show-text'),
+  mask: $('mask'),
+  wrapShowText: $('wrap-show-text'),
+  wrapMask: $('wrap-mask'),
+  wrapSkip: $('wrap-skip'),
+  skip: $('skip'),
+  skipText: $('skip-text'),
+  generate: $('btn-generate'),
+  cancel: $('btn-cancel'),
+  progress: $('progress'),
+  progressFill: $('progress-fill'),
+  note: $('generate-note'),
+  viewer: $('viewer'),
+  viewerTitle: $('viewer-title'),
+  viewerBody: $('viewer-body'),
 };
 
 const state = {
@@ -36,6 +54,9 @@ const state = {
   filter: 'all',
   results: [],
   undoText: null,
+  codes: null, // Map<index, {qr?, barcode?}> หลังกดสร้าง
+  codesFor: null, // การตั้งค่าที่ใช้สร้าง codes ชุดนี้
+  job: null, // { cancelled } ระหว่างกำลังสร้าง
 };
 
 const fmt = (n) => n.toLocaleString('th-TH');
@@ -72,6 +93,89 @@ function totalDataRows() {
 
 function validate() {
   state.results = validateIds(dataRows().map((r) => r[state.idCol]));
+  // ข้อมูลเปลี่ยน → รหัสชุดเดิมใช้ไม่ได้แล้ว
+  if (state.job) state.job.cancelled = true;
+  state.job = null;
+  state.codes = null;
+}
+
+// ---------- ตั้งค่าและสร้างรหัส ----------
+
+function settings() {
+  const type = document.querySelector('input[name="type"]:checked').value;
+  const size = document.querySelector('input[name="size"]:checked').value;
+  return {
+    type,
+    size,
+    preset: PRESETS[size],
+    showText: el.showText.checked,
+    mask: el.mask.checked,
+    skipProblems: el.skip.checked,
+  };
+}
+
+function targets() {
+  return selectTargets(state.results, { skipProblems: settings().skipProblems });
+}
+
+function renderGenerate() {
+  const s = settings();
+  const hasBarcode = s.type !== 'qr';
+  el.showText.disabled = !hasBarcode;
+  el.mask.disabled = !hasBarcode || !s.showText;
+  el.wrapShowText.classList.toggle('is-disabled', el.showText.disabled);
+  el.wrapMask.classList.toggle('is-disabled', el.mask.disabled);
+
+  const problems = state.results.filter((r) => r.status !== STATUS.VALID).length;
+  el.wrapSkip.hidden = problems === 0;
+  el.skipText.textContent = `ข้ามรายการที่ต้องแก้ไข (${fmt(problems)} รายการ)`;
+
+  const n = targets().length;
+  const busy = Boolean(state.job);
+  el.generate.disabled = busy || n === 0;
+  el.cancel.hidden = !busy;
+  el.progress.hidden = !busy;
+  if (busy) return;
+
+  el.generate.textContent = state.codes ? `สร้างใหม่ ${fmt(n)} รายการ` : `สร้างรหัส ${fmt(n)} รายการ`;
+  if (!state.table.length) el.note.textContent = 'วางข้อมูลก่อน แล้วปุ่มนี้จะใช้ได้';
+  else if (n === 0) el.note.textContent = 'ยังไม่มีเลขบัตรที่สร้างรหัสได้ แก้รายการที่ต้องแก้ไขก่อน';
+  else if (state.codes) el.note.textContent = `สร้างแล้ว ${fmt(state.codes.size)} รายการ คลิกที่รหัสในตารางเพื่อดูขนาดจริง`;
+  else el.note.textContent = '';
+}
+
+async function generate() {
+  if (state.job) state.job.cancelled = true; // เริ่มใหม่ = ยกเลิกรอบเดิม
+  const s = settings();
+  const list = targets();
+  if (!list.length) return;
+  const job = { cancelled: false };
+  state.job = job;
+  renderGenerate(); // รหัสชุดเดิม (ถ้ามี) ยังแสดงในตารางจนกว่าชุดใหม่จะเสร็จ
+  el.generate.textContent = `กำลังสร้าง… 0 / ${fmt(list.length)}`;
+  el.progressFill.style.width = '0%';
+  el.note.textContent = '';
+
+  // ให้ฟอนต์ตัวเลขใต้ Barcode โหลดเสร็จก่อนวาดลง canvas
+  await document.fonts.load(`500 ${s.preset.fontSize}px "Chakra Petch"`).catch(() => {});
+
+  const codes = await generateAll(list, s, (done, total) => {
+    el.generate.textContent = `กำลังสร้าง… ${fmt(done)} / ${fmt(total)}`;
+    el.progressFill.style.width = `${(done / total) * 100}%`;
+  }, job);
+
+  if (state.job !== job) return; // ถูกยกเลิกหรือข้อมูลเปลี่ยนระหว่างทาง
+  state.job = null;
+  if (job.cancelled) {
+    renderGenerate();
+    el.note.textContent = state.codes
+      ? 'ยกเลิกแล้ว รหัสในตารางยังเป็นชุดก่อนหน้า'
+      : 'ยกเลิกแล้ว ยังไม่ได้สร้างรหัส';
+    return;
+  }
+  state.codes = codes;
+  state.codesFor = s;
+  render();
 }
 
 // ---------- แสดงผล ----------
@@ -122,14 +226,23 @@ function serialHtml(r) {
   return `<span class="serial" aria-label="${escapeHtml(r.raw)}">${html}</span>`;
 }
 
+function codesHtml(index) {
+  const c = state.codes.get(index);
+  if (!c) return '<td class="ledger__codes"><span class="codes-none">ไม่ได้สร้าง</span></td>';
+  return `<td class="ledger__codes"><button type="button" class="codes" data-index="${index}" aria-label="ดูรหัสของแถว ${index + 1} ขนาดจริง">
+    ${c.qr ? `<img class="codes__qr" data-kind="qr" alt="" loading="lazy" />` : ''}
+    ${c.barcode ? `<img class="codes__bc" data-kind="barcode" alt="" loading="lazy" />` : ''}
+  </button></td>`;
+}
+
 function rowHtml(r, index, source, extraCols) {
   const d = describeStatus(r);
   const extra = extraCols.map((c) => escapeHtml(source[c])).filter(Boolean).join(' ');
   const ok = r.status === STATUS.VALID;
   return `<tr class="row row--${r.status}${ok ? '' : ' row--problem'}">
     <td class="ledger__no">${index + 1}</td>
-    <td class="ledger__serial">${serialHtml(r)}</td>
-    ${extraCols.length ? `<td class="ledger__extra">${extra}</td>` : ''}
+    <td class="ledger__serial">${serialHtml(r)}${extra ? `<span class="ledger__extra">${extra}</span>` : ''}</td>
+    ${state.codes ? codesHtml(index) : ''}
     <td class="ledger__stub">
       <span class="stub">
         <span class="mark mark--${r.status}">${ICONS[r.status]}</span>
@@ -159,6 +272,7 @@ function alertHtml(kind, title, body) {
 
 function render() {
   const has = state.table.length > 0;
+  el.paste.classList.toggle('has-data', has);
   el.empty.hidden = has;
   el.result.hidden = !has;
   el.clear.hidden = !has && state.undoText === null;
@@ -172,7 +286,9 @@ function render() {
   el.count.textContent = has
     ? `${fmt(total)} แถว${state.hasHeader ? ' (ไม่นับหัวตาราง)' : ''}`
     : 'ยังไม่มีข้อมูล';
+  renderGenerate();
   if (!has) return;
+  el.thCodes.hidden = !state.codes;
 
   const counts = {};
   for (const r of state.results) counts[r.status] = (counts[r.status] || 0) + 1;
@@ -202,14 +318,18 @@ function render() {
   renderAlerts(counts);
 
   const extraCols = (state.table[0] || []).map((_, c) => c).filter((c) => c !== state.idCol);
-  el.thExtra.hidden = extraCols.length === 0;
-  el.thExtra.textContent =
-    state.hasHeader && extraCols.length
-      ? extraCols.map((c) => state.table[0][c]).filter(Boolean).join(' / ') || 'ข้อมูลอื่น'
-      : 'ข้อมูลอื่น';
+  const extraName = state.hasHeader ? extraCols.map((c) => state.table[0][c]).filter(Boolean).join(' / ') : '';
+  el.thSerial.textContent = extraName ? `เลขบัตรประชาชน และ ${extraName}` : 'เลขบัตรประชาชน';
 
   const source = dataRows();
   el.rows.innerHTML = state.results.map((r, i) => rowHtml(r, i, source[i], extraCols)).join('');
+  // ใส่ภาพทีหลังผ่าน DOM: เร็วกว่าให้ browser parse data URL หลาย MB ใน HTML
+  if (state.codes) {
+    el.rows.querySelectorAll('.codes').forEach((btn) => {
+      const c = state.codes.get(Number(btn.dataset.index));
+      btn.querySelectorAll('img').forEach((img) => (img.src = c[img.dataset.kind]));
+    });
+  }
   applyFilter();
 }
 
@@ -277,6 +397,45 @@ el.clear.addEventListener('click', () => {
     readInput();
   }
   el.paste.focus();
+});
+
+// ตั้งค่าเปลี่ยน: ถ้าเคยสร้างแล้ว สร้างใหม่ให้อัตโนมัติ
+document.querySelectorAll('input[name="type"], input[name="size"], #show-text, #mask').forEach((input) =>
+  input.addEventListener('change', () => {
+    if (state.codes) generate();
+    else renderGenerate();
+  }),
+);
+
+el.skip.addEventListener('change', () => {
+  if (state.codes) generate();
+  else renderGenerate();
+});
+
+el.generate.addEventListener('click', generate);
+
+el.cancel.addEventListener('click', () => {
+  if (state.job) state.job.cancelled = true;
+});
+
+// ดูรหัสขนาดจริง
+el.rows.addEventListener('click', (e) => {
+  const btn = e.target.closest('.codes');
+  if (!btn) return;
+  const index = Number(btn.dataset.index);
+  const c = state.codes.get(index);
+  const r = state.results[index];
+  el.viewerTitle.textContent = `แถว ${index + 1}: ${r.id.length === 13 ? formatId(r.id) : r.id}`;
+  el.viewerBody.innerHTML = [
+    c.qr ? `<figure><img src="${c.qr}" alt="QR Code ของแถว ${index + 1}" /><figcaption>QR Code</figcaption></figure>` : '',
+    c.barcode ? `<figure><img src="${c.barcode}" alt="Barcode ของแถว ${index + 1}" /><figcaption>Barcode (Code 128)</figcaption></figure>` : '',
+  ].join('');
+  el.viewer.showModal();
+});
+
+$('viewer-close').addEventListener('click', () => el.viewer.close());
+el.viewer.addEventListener('click', (e) => {
+  if (e.target === el.viewer) el.viewer.close(); // คลิกพื้นหลังเพื่อปิด
 });
 
 // ---------- เริ่มต้น ----------

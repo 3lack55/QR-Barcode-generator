@@ -161,15 +161,11 @@ textarea {
 }
 
 /* ---------- ช่องวางข้อมูล ---------- */
-.pane--input {
-  position: sticky;
-  top: 16px;
-}
 
 .paste {
   display: block;
   width: 100%;
-  height: clamp(240px, calc(100vh - 440px), 560px);
+  height: clamp(200px, calc(100vh - 560px), 440px);
   padding: 14px 16px;
   resize: vertical;
   background: var(--sheet);
@@ -181,6 +177,10 @@ textarea {
   white-space: pre;
   caret-color: var(--accent);
   transition: border-color 150ms ease-out;
+}
+
+.paste.has-data {
+  height: 150px;
 }
 
 .paste::placeholder {
@@ -302,6 +302,148 @@ textarea {
   margin: 0;
   accent-color: var(--accent);
   cursor: pointer;
+}
+
+/* ---------- ขั้นที่ 3: ตั้งค่าและสร้างรหัส ---------- */
+.generate {
+  margin-top: 28px;
+  padding-top: 24px;
+  border-top: 1px solid var(--rule);
+  display: grid;
+  gap: 16px;
+}
+
+.generate .step {
+  margin-bottom: 0;
+}
+
+.setting {
+  display: grid;
+  gap: 6px;
+}
+
+.setting__label {
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.setting--checks {
+  gap: 10px;
+}
+
+/* ปุ่มเลือกแบบแบ่งช่อง (radio) */
+.seg {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 3px;
+  width: fit-content;
+  max-width: 100%;
+  background: #ececea;
+  border-radius: 8px;
+}
+
+.seg label {
+  position: relative;
+  cursor: pointer;
+}
+
+.seg input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.seg span {
+  display: inline-flex;
+  align-items: center;
+  min-height: 34px;
+  padding: 4px 14px;
+  border-radius: 6px;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  color: var(--ink-2);
+  transition: background-color 150ms ease-out, color 150ms ease-out;
+}
+
+.seg label:hover span {
+  color: var(--ink);
+}
+
+.seg input:checked + span {
+  background: var(--sheet);
+  color: var(--ink);
+  box-shadow: 0 1px 2px rgb(31 35 40 / 0.12);
+}
+
+.seg input:focus-visible + span {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.check--sub {
+  margin-left: 28px;
+}
+
+.check.is-disabled {
+  color: var(--ink-3);
+  cursor: not-allowed;
+}
+
+.check.is-disabled input {
+  cursor: not-allowed;
+}
+
+.generate__action {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.btn--primary {
+  min-height: 44px;
+  padding: 8px 20px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.btn--primary:hover:not(:disabled) {
+  background: #223d66;
+}
+
+.btn--primary:active:not(:disabled) {
+  background: #1b3152;
+}
+
+.btn--primary:disabled {
+  background: #c9ccd2;
+  color: #fff;
+  cursor: not-allowed;
+}
+
+.progress__bar {
+  height: 4px;
+  overflow: hidden;
+  background: var(--rule);
+  border-radius: 2px;
+}
+
+.progress__bar span {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: var(--accent);
+  transition: width 150ms ease-out;
+}
+
+.generate__note {
+  margin: 0;
+  min-height: 1.6em;
+  font-size: 0.875rem;
+  color: var(--ink-2);
 }
 
 /* ---------- เครื่องหมายสถานะ: ไอคอนเส้น สีตามสถานะ (รูปทรงต่างกันทุกสถานะ) ---------- */
@@ -501,13 +643,16 @@ textarea {
 }
 
 .ledger__extra {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.875rem;
   color: var(--ink-2);
+  white-space: normal;
   overflow-wrap: anywhere;
 }
 
 .ledger__stub {
-  width: 36%;
-  min-width: 220px;
+  min-width: 200px;
 }
 
 .stub {
@@ -594,6 +739,112 @@ textarea {
   color: var(--ink-3);
 }
 
+/* รหัสในตาราง: คลิกเพื่อดูขนาดจริง */
+.ledger__codes {
+  width: 1%;
+  white-space: nowrap;
+}
+
+.codes {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px;
+  margin: -4px;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: var(--r);
+  cursor: zoom-in;
+  transition: border-color 150ms ease-out, background-color 150ms ease-out;
+}
+
+.codes:hover {
+  background: var(--sheet);
+  border-color: var(--rule-strong);
+}
+
+.codes__qr {
+  width: 52px;
+  height: 52px;
+}
+
+.codes__bc {
+  height: 40px;
+  width: auto;
+  max-width: 180px;
+  object-fit: contain;
+}
+
+.codes-none {
+  font-size: 0.8125rem;
+  color: var(--ink-3);
+}
+
+/* หน้าต่างดูรหัสขนาดจริง */
+.viewer {
+  max-width: min(92vw, 760px);
+  padding: 0;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  color: var(--ink);
+  box-shadow: 0 12px 40px rgb(31 35 40 / 0.18);
+}
+
+.viewer::backdrop {
+  background: rgb(31 35 40 / 0.35);
+}
+
+.viewer__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 16px 14px 20px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.viewer__title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  font-family: var(--font-num);
+  letter-spacing: 0.03em;
+}
+
+.viewer__body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 32px;
+  padding: 28px 24px 8px;
+}
+
+.viewer__body figure {
+  margin: 0;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+}
+
+.viewer__body img {
+  max-width: 100%;
+  height: auto;
+  image-rendering: pixelated;
+}
+
+.viewer__body figcaption,
+.viewer__hint {
+  font-size: 0.8125rem;
+  color: var(--ink-2);
+}
+
+.viewer__hint {
+  margin: 0;
+  padding: 12px 20px 18px;
+  text-align: center;
+}
+
 /* ตัวกรอง: ซ่อนแถวด้วย CSS เพื่อไม่ต้องวาดตารางใหม่ */
 tbody[data-filter='valid'] tr:not(.row--valid),
 tbody[data-filter='problem'] tr.row--valid {
@@ -633,10 +884,6 @@ tbody[data-filter='problem'] tr.row--valid {
 }
 
 @media (max-width: 640px) {
-  .ledger__extra {
-    display: none;
-  }
-
   .ledger__stub {
     min-width: 160px;
   }
