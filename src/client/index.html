@@ -14,7 +14,7 @@
 
     <main class="workspace">
       <section class="pane pane--input" aria-labelledby="step-paste">
-        <h2 class="step" id="step-paste"><span class="step__no">1</span>วางข้อมูลจาก Excel</h2>
+        <h2 class="step" id="step-paste"><span class="step__no">1</span>วางหรือนำเข้าข้อมูล</h2>
 
         <label class="visually-hidden" for="paste">ข้อมูลที่วางจาก Excel</label>
         <div class="paste-box">
@@ -24,19 +24,24 @@
           class="paste"
           spellcheck="false"
           autocomplete="off"
-          placeholder="คัดลอกข้อมูลจาก Excel แล้ววางที่นี่ (Ctrl+V หรือกดค้างแล้วเลือก วาง)&#10;&#10;หนึ่งบรรทัดต่อหนึ่งรหัส วางได้ทั้งคอลัมน์เดียว หรือหลายคอลัมน์ แล้วเลือกคอลัมน์ที่จะสร้างรหัส"
+          placeholder="คัดลอกข้อมูลจาก Excel แล้ววางที่นี่ (Ctrl+V หรือกดค้างแล้วเลือก วาง)&#10;หรือกด นำเข้าไฟล์ / ลากไฟล์ .xlsx .csv มาวางที่กล่องนี้&#10;&#10;หนึ่งบรรทัดต่อหนึ่งรหัส วางได้ทั้งคอลัมน์เดียว หรือหลายคอลัมน์ แล้วเลือกคอลัมน์ที่จะสร้างรหัส"
         ></textarea>
         </div>
 
         <div class="paste-meta">
           <span id="paste-count" class="paste-meta__count">ยังไม่มีข้อมูล</span>
           <div class="paste-meta__actions">
+            <button type="button" class="btn btn--quiet" id="btn-import">
+              <span class="icon" data-icon="upload"></span><span id="import-text">นำเข้าไฟล์</span>
+            </button>
+            <input type="file" id="file-input" accept=".xlsx,.xlsm,.csv,.txt,.tsv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv,text/plain" hidden />
             <button type="button" class="btn btn--quiet" id="btn-sample" data-dev-only>ลองใช้ข้อมูลตัวอย่าง</button>
             <button type="button" class="btn btn--quiet" id="btn-clear" hidden>
               <span class="icon" data-icon="trash"></span>ล้างข้อมูล
             </button>
           </div>
         </div>
+        <p class="import-error" id="import-error" role="alert" hidden></p>
 
         <fieldset class="options" id="options" hidden>
           <legend class="visually-hidden">ตัวเลือกการอ่านข้อมูล</legend>

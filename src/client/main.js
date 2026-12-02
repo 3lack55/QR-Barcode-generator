@@ -9,13 +9,19 @@ import { generateAll } from './generator.js';
 import { exportRows, buildWorkbook, workbookBlob, exportFileName } from './exporter.js';
 import { saveAs } from 'file-saver';
 import { problemsTsv } from './report.js';
+import { readImportFile, rowsToTsv } from './importer.js';
 
 const MAX_ROWS = 2000;
 
 const $ = (id) => document.getElementById(id);
 const el = {
   paste: $('paste'),
+  pasteBox: document.querySelector('.paste-box'),
   gutter: $('gutter'),
+  importBtn: $('btn-import'),
+  importText: $('import-text'),
+  fileInput: $('file-input'),
+  importError: $('import-error'),
   count: $('paste-count'),
   clear: $('btn-clear'),
   options: $('options'),
@@ -61,6 +67,7 @@ const state = {
   filter: 'all',
   results: [],
   undoText: null,
+  importedFrom: null, // { name, sheet? } เมื่อข้อมูลมาจากไฟล์ (ล้างเมื่อแก้ข้อความเอง)
   codes: null, // Map<index, {qr?, barcode?}> หลังกดสร้าง
   codesFor: null, // การตั้งค่าที่ใช้สร้าง codes ชุดนี้
   job: null, // { cancelled } ระหว่างกำลังสร้าง
@@ -350,8 +357,11 @@ function render() {
   }
 
   const total = totalDataRows();
+  const from = state.importedFrom
+    ? ` จาก ${state.importedFrom.name}${state.importedFrom.sheet ? ` (ชีต ${state.importedFrom.sheet})` : ''}`
+    : '';
   el.count.textContent = has
-    ? `${fmt(total)} แถว${state.hasHeader ? ' (ไม่นับหัวตาราง)' : ''}`
+    ? `${fmt(total)} แถว${state.hasHeader ? ' (ไม่นับหัวตาราง)' : ''}${from}`
     : 'ยังไม่มีข้อมูล';
   renderGenerate();
   if (!has) return;
@@ -418,6 +428,8 @@ let timer;
 el.paste.addEventListener('input', (e) => {
   clearTimeout(timer);
   state.undoText = null;
+  state.importedFrom = null; // แก้ข้อความเองแล้ว ไม่ได้ตรงกับไฟล์อีกต่อไป
+  el.importError.hidden = true;
   renderGutter(); // ให้เลขแถวตามบรรทัดทันทีขณะพิมพ์
   const fresh = e.inputType === 'insertFromPaste' || state.table.length === 0;
   // วางข้อมูล = ตรวจทันที, พิมพ์แก้ = รอให้หยุดพิมพ์ก่อน
@@ -467,7 +479,54 @@ if (import.meta.env.DEV) {
   });
 }
 
+// ---------- นำเข้าไฟล์ (อ่านในเครื่อง ไม่ส่งไฟล์ไปที่ใด) ----------
+
+async function importFile(file) {
+  if (!file) return;
+  el.importError.hidden = true;
+  el.importBtn.disabled = true;
+  el.importText.textContent = 'กำลังอ่านไฟล์…';
+  try {
+    const { rows, sheet } = await readImportFile(file);
+    el.paste.value = rowsToTsv(rows);
+    state.importedFrom = { name: file.name, sheet };
+    state.undoText = null;
+    state.filter = 'all';
+    readInput({ fresh: true });
+  } catch (err) {
+    el.importError.textContent = `นำเข้า ${file.name} ไม่สำเร็จ: ${err.message}`;
+    el.importError.hidden = false;
+  } finally {
+    el.importBtn.disabled = false;
+    el.importText.textContent = 'นำเข้าไฟล์';
+    el.fileInput.value = ''; // ให้เลือกไฟล์เดิมซ้ำได้
+  }
+}
+
+el.importBtn.addEventListener('click', () => el.fileInput.click());
+el.fileInput.addEventListener('change', () => importFile(el.fileInput.files[0]));
+
+// ลากไฟล์มาวางที่กล่องวางข้อมูล
+el.pasteBox.addEventListener('dragover', (e) => {
+  if (![...e.dataTransfer.types].includes('Files')) return;
+  e.preventDefault();
+  e.dataTransfer.dropEffect = 'copy';
+  el.pasteBox.classList.add('is-dragover');
+});
+el.pasteBox.addEventListener('dragleave', (e) => {
+  if (!el.pasteBox.contains(e.relatedTarget)) el.pasteBox.classList.remove('is-dragover');
+});
+el.pasteBox.addEventListener('drop', (e) => {
+  el.pasteBox.classList.remove('is-dragover');
+  const file = e.dataTransfer.files[0];
+  if (!file) return; // ลากข้อความมาวาง: ให้ browser จัดการตามปกติ
+  e.preventDefault();
+  importFile(file);
+});
+
 el.clear.addEventListener('click', () => {
+  state.importedFrom = null;
+  el.importError.hidden = true;
   if (state.undoText !== null && !el.paste.value) {
     el.paste.value = state.undoText;
     state.undoText = null;

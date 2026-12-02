@@ -13,6 +13,7 @@ export const ICONS = {
   toolong: wrap('<path d="M7 7l10 10M17 7L7 17" stroke-width="2.5"/>'),
   empty: wrap('<rect x="4.5" y="4.5" width="15" height="15" rx="1.5" stroke-dasharray="2.5 2.5"/>'),
   copy: wrap('<rect x="8.5" y="8.5" width="11" height="11" rx="1.5"/><path d="M15.5 5.5V5A1.5 1.5 0 0 0 14 3.5H5A1.5 1.5 0 0 0 3.5 5v9A1.5 1.5 0 0 0 5 15.5h.5"/>'),
+  upload: wrap('<path d="M12 15.5V4.5M7 9l5-5 5 5M5 19.5h14"/>'),
   download: wrap('<path d="M12 4v11M7 10.5l5 5 5-5M5 19.5h14"/>'),
   info: wrap('<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.8v.1" stroke-width="2.25"/>'),
 };
