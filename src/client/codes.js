@@ -1,4 +1,4 @@
-// การตั้งค่ารหัส: ขนาด, ตัวเลขใต้ Barcode, การซ่อนเลข และเลือกแถวที่จะสร้าง
+// การตั้งค่ารหัส: ขนาด, ข้อความใต้ Barcode, การซ่อนข้อมูล และเลือกแถวที่จะสร้าง
 import { STATUS } from './validator.js';
 
 /**
@@ -11,42 +11,37 @@ export const PRESETS = {
   large: { label: 'ใหญ่', qr: 300, barWidth: 3, barHeight: 90, fontSize: 22 },
 };
 
-export function formatId(id) {
-  return `${id[0]}-${id.slice(1, 5)}-${id.slice(5, 10)}-${id.slice(10, 12)}-${id[12]}`;
-}
-
-/** ซ่อนหลักที่ 2–10 เหลือหลักแรกและ 3 หลักท้าย */
-export function maskId(id) {
-  return `${id[0]}-XXXX-XXXXX-${id.slice(10, 12)}-${id[12]}`;
+/** ซ่อนข้อมูล เหลือ 4 ตัวท้าย (สั้นกว่าหรือเท่ากับ 4 ตัว = ซ่อนทั้งหมด) */
+export function maskValue(value) {
+  const chars = [...value];
+  if (chars.length <= 4) return 'X'.repeat(chars.length);
+  return 'X'.repeat(chars.length - 4) + chars.slice(-4).join('');
 }
 
 /**
  * เลือกแถวที่จะสร้างรหัส
- * skipProblems = true → เฉพาะแถวที่ถูกต้อง
- * skipProblems = false → ทุกแถวที่มีเลข ยกเว้นแถวที่ Excel แปลงเป็น E+12 (ค่าเสียไปแล้ว)
- * confirmed = เลขที่ไม่ผ่านสูตรตรวจ แต่ผู้ใช้ยืนยันว่าถูกตามต้นฉบับ → สร้างให้แม้ skipProblems = true
+ * ไม่สร้างเสมอ: ช่องว่าง, Excel แปลงเป็น E+ (ค่าเสียแล้ว), ยาวเกิน QR
+ * skipProblems = true → ข้ามค่าซ้ำด้วย
  */
-export function selectTargets(results, { skipProblems, confirmed = new Set() }) {
+export function selectTargets(results, { skipProblems }) {
   const out = [];
   results.forEach((r, index) => {
-    if (r.status === STATUS.EMPTY || r.status === STATUS.SCIENTIFIC) return;
-    const ok = r.status === STATUS.VALID || (r.status === STATUS.CHECKSUM && confirmed.has(r.id));
-    if (skipProblems && !ok) return;
-    out.push({ index, id: r.id });
+    if (r.status === STATUS.EMPTY || r.status === STATUS.SCIENTIFIC || r.status === STATUS.TOOLONG) return;
+    if (skipProblems && r.status !== STATUS.VALID) return;
+    out.push({ index, value: r.value, barcodeOk: r.barcode.ok });
   });
   return out;
 }
 
-/** ตัวเลือก JsBarcode: แท่งเข้ารหัสเลขดิบเสมอ ส่วน text คือสิ่งที่พิมพ์ใต้แท่งเท่านั้น */
-export function barcodeOptions(id, preset, { showText, mask }) {
+/** ตัวเลือก JsBarcode: แท่งเข้ารหัสค่าจริงเสมอ ส่วน text คือสิ่งที่พิมพ์ใต้แท่งเท่านั้น */
+export function barcodeOptions(value, preset, { showText, mask }) {
   const quiet = 10 * preset.barWidth;
-  const human = id.length === 13 ? (mask ? maskId(id) : formatId(id)) : id;
   return {
     format: 'CODE128',
     width: preset.barWidth,
     height: preset.barHeight,
     displayValue: showText,
-    text: human,
+    text: mask ? maskValue(value) : value,
     font: 'Chakra Petch, Anuphan, sans-serif',
     fontOptions: '500',
     fontSize: preset.fontSize,

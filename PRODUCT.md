@@ -2,7 +2,7 @@
 
 ## Platform
 
-web
+web (all devices: desktop, tablet, phone)
 
 ## Stack
 
@@ -10,49 +10,47 @@ Plain JavaScript + Vite (`vite-plugin-singlefile`) bundled into one HTML file, s
 
 ## Users
 
-Office staff who need QR codes and barcodes for lists of Thai national ID numbers. Mixed group: some use it occasionally and must understand it at first sight without reading a manual; others use it often and want speed (paste, check, download in as few steps as possible). Thai-speaking; all UI copy is Thai.
+Thai-speaking staff who need QR codes and barcodes for lists of values: product codes, parcel numbers, member numbers, links, free text. Mixed group: some use it occasionally and must understand it at first sight without a manual; others use it often and want speed (paste, check, download in few steps). All UI copy is Thai. Used on computers, tablets and phones.
 
 ## Product Purpose
 
-Turn a column of Thai national ID numbers copied from Excel into QR codes and Code 128 barcodes, catch bad numbers before they become bad codes, and hand back an .xlsx with the images embedded. Success: every exported code scans back to exactly the ID it should, and no wrong or duplicate ID slips through unnoticed.
+Turn a column of values copied from Excel (or typed/pasted on a phone) into QR codes and Code 128 barcodes, flag values that would make bad or wasted codes, and hand back an .xlsx with the images embedded. Success: every exported code scans back to exactly the value it should.
 
 ## Positioning
 
-Everything happens in the user's browser. ID numbers never leave the machine: no external QR APIs, no server storage. That is the reason to use this instead of a free online generator.
+Everything happens in the user's browser. Data never leaves the device: no external QR APIs, no server storage, outgoing connections blocked by CSP. That is the reason to use this instead of a free online generator.
 
 ## Operating Context
 
-- Desktop/laptop computer is the primary device (data is copied from Excel). Mobile is not a target, but the page must not break on a narrow window.
-- Input arrives as tab-separated text pasted from Excel or Google Sheets, often with extra columns (name, surname, etc.) and sometimes a header row.
-- Exported files are used three ways: printed on paper/sticker labels and scanned, scanned directly from the screen, and inserted into other documents/systems (e.g. mail merge).
-- Batch sizes from a handful to around 2,000 rows per run.
+- Works on desktop, tablet and phone. Desktop: paste from Excel. Phone/tablet: paste from Excel/Sheets apps or type.
+- Input arrives as tab-separated text, often with extra columns and sometimes a header row.
+- Exported files are printed on paper/sticker labels and scanned, scanned from screen, or inserted into other documents/systems.
+- Batch sizes from a handful to about 2,000 rows per run.
 - Runs inside Apps Script's iframe; the user must be signed in to a Google account.
 
 ## Capabilities and Constraints
 
-- Validates each ID: 13 digits, checksum (13th digit), duplicates, empty cells, and Excel scientific notation (`1.23457E+12`, which means the source column must be set to Text and re-copied).
-- User picks which pasted column is the ID; other columns can be carried into the export.
-- User chooses whether to skip invalid rows.
-- Generate QR only, barcode only, or both; size settings; optional number under the barcode; optional masking of the number on the image.
-- Export columns: order | ID (stored as text) | extra columns | QR image | barcode image | status. Filename `qr-barcode_YYYY-MM-DD_HHmm.xlsx`.
-- Large batches need chunked processing with progress so the browser does not freeze. Proposed cap: 2,000 rows per run.
-- PDPA: never log or transmit ID numbers.
+- Accepts any value (no format is enforced). Values are trimmed at both ends; inner text is used as-is.
+- Flags: empty cells, duplicates (skippable), Excel scientific notation (`1.23457E+12`, value already lost), values too long for a QR (> 2,331 UTF-8 bytes).
+- Code 128 only encodes printable ASCII: values with Thai text or longer than 80 characters get a QR only, with the reason shown.
+- User picks which pasted column to encode (default: first column with data); other columns can be carried into the export.
+- QR only, barcode only, or both; three sizes; optional text under the barcode; optional masking that keeps the last 4 characters (text under the barcode only, never the encoded data).
+- Export columns: order | value (stored as text) | extra columns | QR image | barcode image. No status column. Filename `qr-barcode_YYYY-MM-DD_HHmm.xlsx`.
+- Chunked generation with progress and cancel. Cap: 2,000 rows per run.
+- Privacy: never log or transmit the data.
 
 ## Brand Commitments
 
 None. No organization name, logo, or colors. The app name is descriptive.
 
-## Evidence on Hand
-
-No real ID data is to be used in development. Use generated IDs with valid checksums (e.g. `1101700230708`, `1234567890121`, `3100500123458`).
-
 ## Product Principles
 
-1. Privacy you can see: say plainly that data stays on this computer, and keep that promise in the code.
+1. Privacy you can see: say plainly that data stays on this device, and keep that promise in the code.
 2. Catch problems before export: every row's status is visible and explained in plain Thai, with a fix.
-3. Paste and go: sensible defaults (auto-detected ID column and header row) so the common case needs no settings.
+3. Paste and go: sensible defaults (first column, guessed header row) so the common case needs no settings.
 4. Codes must scan: print and screen use win over decoration in every image decision.
+5. Works on any device: phone layout is a first-class layout, not a squeezed desktop.
 
 ## Accessibility & Inclusion
 
-Thai-language UI at a comfortable reading size; status must never rely on color alone (icon plus text); full keyboard operation; WCAG AA contrast.
+Thai-language UI at a comfortable reading size; status never relies on color alone (icon plus text); full keyboard operation; touch targets at least 44px; inputs at 16px on phones; WCAG AA contrast.

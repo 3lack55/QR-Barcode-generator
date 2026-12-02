@@ -1,4 +1,4 @@
-// PDPA: เลขบัตรต้องไม่ออกจาก browser ของผู้ใช้ และ server ต้องไม่เก็บอะไร
+// PDPA: ข้อมูลต้องไม่ออกจาก browser ของผู้ใช้ และ server ต้องไม่เก็บอะไร
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';

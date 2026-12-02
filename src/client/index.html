@@ -24,7 +24,7 @@
           class="paste"
           spellcheck="false"
           autocomplete="off"
-          placeholder="เลือกช่วงข้อมูลใน Excel กด Ctrl+C แล้วคลิกที่นี่ กด Ctrl+V&#10;&#10;วางได้ทั้งคอลัมน์เดียว หรือหลายคอลัมน์ (เช่น ชื่อ นามสกุล เลขบัตร) ระบบจะหาคอลัมน์เลขบัตรให้เอง"
+          placeholder="คัดลอกข้อมูลจาก Excel แล้ววางที่นี่ (Ctrl+V หรือกดค้างแล้วเลือก วาง)&#10;&#10;หนึ่งบรรทัดต่อหนึ่งรหัส วางได้ทั้งคอลัมน์เดียว หรือหลายคอลัมน์ แล้วเลือกคอลัมน์ที่จะสร้างรหัส"
         ></textarea>
         </div>
 
@@ -41,7 +41,7 @@
         <fieldset class="options" id="options" hidden>
           <legend class="visually-hidden">ตัวเลือกการอ่านข้อมูล</legend>
           <div class="field" id="field-column">
-            <label for="id-column">คอลัมน์ที่เป็นเลขบัตร</label>
+            <label for="id-column">คอลัมน์ที่จะสร้างรหัส</label>
             <select id="id-column"></select>
           </div>
           <label class="check">
@@ -74,15 +74,15 @@
           <div class="setting setting--checks">
             <label class="check" id="wrap-show-text">
               <input type="checkbox" id="show-text" checked />
-              <span>แสดงเลขบัตรใต้ Barcode</span>
+              <span>แสดงข้อความใต้ Barcode</span>
             </label>
             <label class="check check--sub" id="wrap-mask">
               <input type="checkbox" id="mask" />
-              <span>ซ่อนเลขบางส่วน (แสดงเป็น 1-XXXX-XXXXX-70-8)</span>
+              <span>ซ่อนบางส่วน เหลือ 4 ตัวท้าย (เช่น XXXXXXX5678)</span>
             </label>
             <label class="check" id="wrap-skip" hidden>
               <input type="checkbox" id="skip" checked />
-              <span id="skip-text">ข้ามรายการที่ต้องแก้ไข</span>
+              <span id="skip-text">ข้ามค่าที่ซ้ำ</span>
             </label>
           </div>
 
@@ -106,15 +106,15 @@
       </section>
 
       <section class="pane pane--result" aria-labelledby="step-check">
-        <h2 class="step" id="step-check"><span class="step__no">2</span>ตรวจเลขบัตร</h2>
+        <h2 class="step" id="step-check"><span class="step__no">2</span>ตรวจข้อมูล</h2>
 
         <div id="empty" class="empty">
           <p class="empty__lead">วางข้อมูลทางซ้าย แล้วผลการตรวจจะขึ้นที่นี่ทันที</p>
           <ul class="empty__list">
-            <li><span class="mark mark--valid"><span class="icon" data-icon="valid"></span></span>เลข 13 หลักที่ถูกต้อง พร้อมสร้างรหัส</li>
-            <li><span class="mark mark--format"><span class="icon" data-icon="format"></span></span>รูปแบบผิด เช่น ขาดหลัก หรือมีตัวอักษร</li>
-            <li><span class="mark mark--checksum"><span class="icon" data-icon="checksum"></span></span>ไม่ผ่านสูตรตรวจเลขบัตร (หลักที่ 13) แปลว่าอาจพิมพ์ผิด ถ้าตรวจกับต้นฉบับแล้วถูก ยืนยันเพื่อสร้างรหัสได้</li>
-            <li><span class="mark mark--duplicate"><span class="icon" data-icon="duplicate"></span></span>เลขซ้ำกับแถวก่อนหน้า</li>
+            <li><span class="mark mark--valid"><span class="icon" data-icon="valid"></span></span>ข้อความหรือตัวเลขอะไรก็ได้ พร้อมสร้างรหัส</li>
+            <li><span class="mark mark--duplicate"><span class="icon" data-icon="duplicate"></span></span>ค่าซ้ำกับแถวก่อนหน้า (เลือกข้ามได้)</li>
+            <li><span class="mark mark--scientific"><span class="icon" data-icon="scientific"></span></span>ตัวเลขที่ Excel แปลงเป็น 1.23E+12 ต้องแก้ใน Excel ก่อน</li>
+            <li><span class="mark mark--info"><span class="icon" data-icon="info"></span></span>ภาษาไทยหรือข้อความยาวเกิน 80 ตัว ได้เฉพาะ QR (Barcode ใส่ไม่ได้)</li>
           </ul>
           <button type="button" class="btn btn--outline" id="btn-sample-empty" data-dev-only>ยังไม่มีข้อมูล? ลองใช้ข้อมูลตัวอย่าง</button>
         </div>
@@ -124,7 +124,7 @@
           <div class="toolbar">
           <div class="filters" role="group" aria-label="กรองรายการ">
             <button type="button" class="filter" data-filter="all" aria-pressed="true">ทั้งหมด <b id="count-all">0</b></button>
-            <button type="button" class="filter filter--valid" data-filter="valid" aria-pressed="false">ถูกต้อง <b id="count-valid">0</b></button>
+            <button type="button" class="filter filter--valid" data-filter="valid" aria-pressed="false">พร้อมสร้าง <b id="count-valid">0</b></button>
             <button type="button" class="filter filter--problem" data-filter="problem" aria-pressed="false">ต้องแก้ไข <b id="count-problem">0</b></button>
           </div>
           <button type="button" class="btn btn--quiet" id="btn-copy-problems" hidden>
@@ -138,7 +138,7 @@
               <thead>
                 <tr>
                   <th scope="col" class="ledger__no">แถว</th>
-                  <th scope="col" id="th-serial">เลขบัตรประชาชน</th>
+                  <th scope="col" id="th-serial">ข้อมูล</th>
                   <th scope="col" class="ledger__codes" id="th-codes" hidden>รหัส</th>
                   <th scope="col" class="ledger__stub">สถานะ</th>
                 </tr>

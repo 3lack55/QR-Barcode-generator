@@ -1,37 +1,40 @@
 import { describe, it, expect } from 'vitest';
-import { describeStatus } from '../src/client/messages.js';
+import { describeStatus, barcodeNote } from '../src/client/messages.js';
 
 describe('describeStatus', () => {
   it('valid', () => {
-    expect(describeStatus({ status: 'valid', id: '1101700230708' }).label).toBe('ถูกต้อง');
+    expect(describeStatus({ status: 'valid', value: 'A' }).label).toBe('พร้อมสร้าง');
   });
 
-  it('format: tells how many digits were found', () => {
-    const d = describeStatus({ status: 'format', id: '123456' });
-    expect(d.label).toBe('รูปแบบผิด');
-    expect(d.detail).toContain('6 หลัก');
+  it('empty', () => {
+    expect(describeStatus({ status: 'empty' }).label).toBe('ไม่มีข้อมูล');
   });
 
-  it('format: tells when there are non-digit characters', () => {
-    expect(describeStatus({ status: 'format', id: '11017OO230708' }).detail).toContain('ไม่ใช่ตัวเลข');
-  });
-
-  it('checksum: says it fails the ID formula, with expected and actual 13th digit, and to check the source', () => {
-    const d = describeStatus({ status: 'checksum', id: '1101700230705' });
-    expect(d.label).toBe('ไม่ผ่านสูตรตรวจเลขบัตร');
-    expect(d.detail).toContain('หลักที่ 13 ควรเป็น 8 แต่เป็น 5');
-    expect(d.detail).toContain('ต้นฉบับ');
+  it('scientific: tells how to fix it in Excel', () => {
+    const d = describeStatus({ status: 'scientific' });
+    expect(d.label).toContain('E+');
+    expect(d.detail).toContain('Text');
   });
 
   it('duplicate: points to the 1-based row of the first occurrence', () => {
     expect(describeStatus({ status: 'duplicate', duplicateOf: 0 }).label).toBe('ซ้ำกับแถว 1');
   });
 
-  it('scientific: tells how to fix it in Excel', () => {
-    expect(describeStatus({ status: 'scientific' }).detail).toContain('Text');
+  it('toolong: says the value is too long for a QR code', () => {
+    expect(describeStatus({ status: 'toolong' }).label).toBe('ยาวเกินกว่าที่ QR ใส่ได้');
+  });
+});
+
+describe('barcodeNote', () => {
+  it('is empty when a barcode can be made', () => {
+    expect(barcodeNote({ ok: true })).toBe('');
   });
 
-  it('empty', () => {
-    expect(describeStatus({ status: 'empty' }).label).toBe('ไม่มีเลขบัตร');
+  it('explains Thai text cannot go in a barcode', () => {
+    expect(barcodeNote({ ok: false, reason: 'nonascii' })).toContain('ภาษาไทย');
+  });
+
+  it('explains long values make an unscannable barcode', () => {
+    expect(barcodeNote({ ok: false, reason: 'long' })).toContain('80');
   });
 });

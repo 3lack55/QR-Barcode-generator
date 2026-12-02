@@ -1,17 +1,16 @@
 import './fonts.css';
 import './styles.css';
-import { parseTable, guessIdColumn, hasHeaderRow, lineLabels } from './parser.js';
-import { validateIds, STATUS } from './validator.js';
-import { describeStatus } from './messages.js';
+import { parseTable, guessColumn, hasHeaderRow, lineLabels } from './parser.js';
+import { validateValues, STATUS } from './validator.js';
+import { describeStatus, barcodeNote } from './messages.js';
 import { ICONS, hydrateIcons } from './icons.js';
-import { PRESETS, selectTargets, formatId } from './codes.js';
+import { PRESETS, selectTargets } from './codes.js';
 import { generateAll } from './generator.js';
 import { exportRows, buildWorkbook, workbookBlob, exportFileName } from './exporter.js';
 import { saveAs } from 'file-saver';
 import { problemsTsv } from './report.js';
 
 const MAX_ROWS = 2000;
-const GROUPS = [1, 4, 5, 2, 1]; // รูปแบบเลขบัตร 1-2345-67890-12-3
 
 const $ = (id) => document.getElementById(id);
 const el = {
@@ -21,7 +20,7 @@ const el = {
   clear: $('btn-clear'),
   options: $('options'),
   fieldColumn: $('field-column'),
-  idColumn: $('id-column'),
+  column: $('id-column'),
   hasHeader: $('has-header'),
   empty: $('empty'),
   result: $('result'),
@@ -57,12 +56,11 @@ const el = {
 
 const state = {
   table: [], // ทุกแถวที่วาง (รวมหัวตาราง)
-  idCol: 0,
+  col: 0, // คอลัมน์ที่จะสร้างรหัส
   hasHeader: false,
   filter: 'all',
   results: [],
   undoText: null,
-  confirmed: new Set(), // เลขที่ไม่ผ่านสูตรตรวจ แต่ผู้ใช้ยืนยันว่าถูกตามต้นฉบับ
   codes: null, // Map<index, {qr?, barcode?}> หลังกดสร้าง
   codesFor: null, // การตั้งค่าที่ใช้สร้าง codes ชุดนี้
   job: null, // { cancelled } ระหว่างกำลังสร้าง
@@ -80,15 +78,14 @@ const escapeHtml = (s) =>
 
 // ---------- อ่านข้อมูล ----------
 
-/** fresh = ข้อมูลชุดใหม่ (วาง/ตัวอย่าง) → ตรวจหาคอลัมน์และหัวตารางใหม่ */
+/** fresh = ข้อมูลชุดใหม่ (วาง/ตัวอย่าง) → เลือกคอลัมน์และเดาหัวตารางใหม่ */
 function readInput({ fresh = false } = {}) {
   state.table = parseTable(el.paste.value);
   const width = state.table[0]?.length ?? 0;
-  if (fresh || state.idCol >= width) {
-    state.idCol = guessIdColumn(state.table);
-    state.hasHeader = hasHeaderRow(state.table, state.idCol);
+  if (fresh || state.col >= width) {
+    state.col = guessColumn(state.table);
+    state.hasHeader = hasHeaderRow(state.table, state.col);
   }
-  if (fresh) state.confirmed.clear(); // ข้อมูลชุดใหม่ ต้องยืนยันใหม่
   validate();
   renderOptions();
   render();
@@ -117,8 +114,12 @@ function totalDataRows() {
   return Math.max(0, state.table.length - (state.hasHeader ? 1 : 0));
 }
 
+function columnName(c) {
+  return (state.hasHeader && state.table[0]?.[c]) || '';
+}
+
 function validate() {
-  state.results = validateIds(dataRows().map((r) => r[state.idCol]));
+  state.results = validateValues(dataRows().map((r) => r[state.col]));
   // ข้อมูลเปลี่ยน → รหัสชุดเดิมใช้ไม่ได้แล้ว
   if (state.job) state.job.cancelled = true;
   state.job = null;
@@ -140,12 +141,8 @@ function settings() {
   };
 }
 
-function isConfirmed(r) {
-  return r.status === STATUS.CHECKSUM && state.confirmed.has(r.id);
-}
-
 function targets() {
-  return selectTargets(state.results, { skipProblems: settings().skipProblems, confirmed: state.confirmed });
+  return selectTargets(state.results, { skipProblems: settings().skipProblems });
 }
 
 function renderGenerate() {
@@ -156,13 +153,13 @@ function renderGenerate() {
   el.wrapShowText.classList.toggle('is-disabled', el.showText.disabled);
   el.wrapMask.classList.toggle('is-disabled', el.mask.disabled);
 
-  const problems = state.results.filter((r) => r.status !== STATUS.VALID && !isConfirmed(r)).length;
-  el.wrapSkip.hidden = problems === 0;
-  el.skipText.textContent = `ข้ามรายการที่ต้องแก้ไข (${fmt(problems)} รายการ)`;
+  const duplicates = state.results.filter((r) => r.status === STATUS.DUPLICATE).length;
+  el.wrapSkip.hidden = duplicates === 0;
+  el.skipText.textContent = `ข้ามค่าที่ซ้ำ (${fmt(duplicates)} รายการ)`;
 
   const extraCols = extraColumns();
   el.wrapIncludeExtra.hidden = extraCols.length === 0;
-  const names = state.hasHeader ? extraCols.map((c) => state.table[0][c]).filter(Boolean).join(' / ') : '';
+  const names = extraCols.map(columnName).filter(Boolean).join(' / ');
   el.includeExtraText.textContent = names
     ? `ใส่คอลัมน์ ${names} ลงในไฟล์ Excel ด้วย`
     : 'ใส่คอลัมน์อื่นที่วางมาลงในไฟล์ Excel ด้วย';
@@ -181,13 +178,13 @@ function renderGenerate() {
   el.generate.textContent = `สร้างรหัส ${fmt(n)} รายการ`;
   if (ready && !state.exporting) el.downloadText.textContent = `ดาวน์โหลด Excel (${fmt(exportCount())} แถว)`;
   if (!state.table.length) el.note.textContent = 'วางข้อมูลก่อน แล้วปุ่มนี้จะใช้ได้';
-  else if (n === 0) el.note.textContent = 'ยังไม่มีเลขบัตรที่สร้างรหัสได้ แก้รายการที่ต้องแก้ไขก่อน';
-  else if (state.codes && !state.exporting) el.note.textContent = `สร้างแล้ว ${fmt(state.codes.size)} รายการ คลิกที่รหัสในตารางเพื่อดูขนาดจริง`;
+  else if (n === 0) el.note.textContent = 'ยังไม่มีข้อมูลที่สร้างรหัสได้ แก้รายการที่ต้องแก้ไขก่อน';
+  else if (state.codes && !state.exporting) el.note.textContent = `สร้างแล้ว ${fmt(state.codes.size)} รายการ แตะที่รหัสในตารางเพื่อดูขนาดจริง`;
   else if (!state.codes) el.note.textContent = '';
 }
 
 function extraColumns() {
-  return (state.table[0] || []).map((_, c) => c).filter((c) => c !== state.idCol);
+  return (state.table[0] || []).map((_, c) => c).filter((c) => c !== state.col);
 }
 
 function exportCount() {
@@ -212,10 +209,10 @@ async function download() {
       skipProblems: s.skipProblems,
       includeExtra: el.includeExtra.checked,
     });
-    const extraHeaders = extraCols.map((c, k) => (state.hasHeader && state.table[0][c]) || `คอลัมน์ ${colLetter(c)}` || `ข้อมูล ${k + 1}`);
+    const extraHeaders = extraCols.map((c) => columnName(c) || `คอลัมน์ ${colLetter(c)}`);
     const wb = await buildWorkbook(
       rows,
-      { extraHeaders, hasQr: s.type !== 'barcode', hasBarcode: s.type !== 'qr' },
+      { extraHeaders, valueHeader: columnName(state.col), hasQr: s.type !== 'barcode', hasBarcode: s.type !== 'qr' },
       (done, total) => (el.downloadText.textContent = `กำลังสร้างไฟล์ Excel… ${Math.round((done / total) * 80)}%`),
     );
     el.downloadText.textContent = 'กำลังบีบอัดไฟล์… 90%';
@@ -245,7 +242,7 @@ async function generate() {
   el.progressFill.style.transform = 'scaleX(0)';
   el.note.textContent = '';
 
-  // ให้ฟอนต์ตัวเลขใต้ Barcode โหลดเสร็จก่อนวาดลง canvas
+  // ให้ฟอนต์ใต้ Barcode โหลดเสร็จก่อนวาดลง canvas
   await document.fonts.load(`500 ${s.preset.fontSize}px "Chakra Petch"`).catch(() => {});
 
   const codes = await generateAll(list, s, (done, total) => {
@@ -277,42 +274,20 @@ function renderOptions() {
 
   const head = state.table[0] || [];
   const sampleRow = state.table[state.hasHeader ? 1 : 0] || [];
-  el.idColumn.innerHTML = head
+  el.column.innerHTML = head
     .map((_, c) => {
       const hint = state.hasHeader ? head[c] : sampleRow[c];
       const text = hint ? `คอลัมน์ ${colLetter(c)}: ${hint.slice(0, 24)}` : `คอลัมน์ ${colLetter(c)}`;
       return `<option value="${c}">${escapeHtml(text)}</option>`;
     })
     .join('');
-  el.idColumn.value = String(state.idCol);
+  el.column.value = String(state.col);
 }
 
-function serialHtml(r) {
-  if (r.status === STATUS.EMPTY) return '<span class="serial serial--none">ว่าง</span>';
-  if (r.status === STATUS.SCIENTIFIC) return `<span class="serial serial--raw">${escapeHtml(r.raw)}</span>`;
-
-  // เลขบัตรทุกแบบ (รวมที่ผิดรูปแบบ) แสดงในช่อง 1-4-5-2-1:
-  // หลักที่ขาด = ช่องว่างเส้นประ, ตัวอักษรที่ไม่ใช่เลขหรือหลักที่เกิน = ช่องที่ถูกทำเครื่องหมาย
-  const chars = [...r.id];
-  const slots = Math.max(13, chars.length);
-  const cell = (i) => {
-    const ch = chars[i];
-    if (ch === undefined) return '<span class="cell cell--missing"></span>';
-    let cls = 'cell';
-    if (r.status === STATUS.CHECKSUM && i === 12) cls += ' cell--check';
-    else if (!/\d/.test(ch) || i >= 13) cls += ' cell--bad';
-    return `<span class="${cls}">${escapeHtml(ch)}</span>`;
-  };
-  const groups = [];
-  let i = 0;
-  for (const len of GROUPS) {
-    const cells = [];
-    for (let k = 0; k < len; k++, i++) cells.push(cell(i));
-    groups.push(cells);
-  }
-  if (slots > 13) groups.push(Array.from({ length: slots - 13 }, (_, k) => cell(13 + k)));
-  const html = groups.map((c) => `<span class="group">${c.join('')}</span>`).join('');
-  return `<span class="serial" aria-label="${escapeHtml(r.raw)}">${html}</span>`;
+function valueHtml(r) {
+  if (r.status === STATUS.EMPTY) return '<span class="value value--none">ว่าง</span>';
+  const text = r.status === STATUS.SCIENTIFIC ? r.raw : r.value;
+  return `<span class="value${r.status === STATUS.SCIENTIFIC ? ' value--raw' : ''}" title="${escapeHtml(text)}">${escapeHtml(text)}</span>`;
 }
 
 function codesHtml(index) {
@@ -324,21 +299,20 @@ function codesHtml(index) {
   </button></td>`;
 }
 
-function rowHtml(r, index, source, extraCols) {
+function rowHtml(r, index, source, extraCols, wantBarcode) {
   const d = describeStatus(r);
   const extra = extraCols.map((c) => escapeHtml(source[c])).filter(Boolean).join(' ');
   const ok = r.status === STATUS.VALID;
+  const qrOnly = wantBarcode && r.status !== STATUS.EMPTY && r.status !== STATUS.SCIENTIFIC && r.status !== STATUS.TOOLONG ? barcodeNote(r.barcode) : '';
   return `<tr class="row row--${r.status}${ok ? '' : ' row--problem'}">
     <td class="ledger__no">${index + 1}</td>
-    <td class="ledger__serial">${serialHtml(r)}${extra ? `<span class="ledger__extra">${extra}</span>` : ''}</td>
+    <td class="ledger__serial">${valueHtml(r)}${extra ? `<span class="ledger__extra">${extra}</span>` : ''}</td>
     ${state.codes ? codesHtml(index) : ''}
     <td class="ledger__stub">
       <span class="stub">
         <span class="mark mark--${r.status}">${ICONS[r.status]}</span>
         <span class="stub__text"><b>${escapeHtml(d.label)}</b>${d.detail ? `<small>${escapeHtml(d.detail)}</small>` : ''}${
-          r.status === STATUS.CHECKSUM
-            ? `<label class="confirm"><input type="checkbox" data-confirm="${index}"${isConfirmed(r) ? ' checked' : ''} /><span>ตรวจกับต้นฉบับแล้ว เลขนี้ถูกต้อง ให้สร้างรหัสจากเลขนี้</span></label>`
-            : ''
+          qrOnly ? `<small class="stub__qronly">${escapeHtml(qrOnly)}</small>` : ''
         }</span>
       </span>
     </td>
@@ -353,8 +327,8 @@ function renderAlerts(counts) {
       `ตอนนี้มี ${fmt(total)} แถว ระบบตรวจเฉพาะ ${fmt(MAX_ROWS)} แถวแรก แบ่งข้อมูลที่เหลือไปทำรอบถัดไป`));
   }
   if (counts[STATUS.SCIENTIFIC]) {
-    parts.push(alertHtml('checksum', `Excel แปลงเลขบัตร ${fmt(counts[STATUS.SCIENTIFIC])} แถวเป็นรูปแบบ 1.23457E+12`,
-      'เลขแบบนี้ถูกปัดเศษไปแล้ว กู้คืนไม่ได้ วิธีแก้: ใน Excel เลือกคอลัมน์เลขบัตร คลิกขวา > จัดรูปแบบเซลล์ > ข้อความ (Text) พิมพ์หรือวางเลขเดิมใหม่ แล้ว copy มาวางที่นี่อีกครั้ง'));
+    parts.push(alertHtml('checksum', `Excel แปลงตัวเลข ${fmt(counts[STATUS.SCIENTIFIC])} แถวเป็นรูปแบบ 1.23457E+12`,
+      'ตัวเลขแบบนี้ถูกปัดเศษไปแล้ว กู้คืนไม่ได้ วิธีแก้: ใน Excel เลือกคอลัมน์นั้น คลิกขวา > จัดรูปแบบเซลล์ > ข้อความ (Text) พิมพ์หรือวางค่าเดิมใหม่ แล้ว copy มาวางที่นี่อีกครั้ง'));
   }
   el.alerts.innerHTML = parts.join('');
 }
@@ -392,31 +366,33 @@ function render() {
   $('count-problem').textContent = fmt(problem);
   $('btn-copy-problems').hidden = problem === 0;
 
-  const order = [STATUS.FORMAT, STATUS.CHECKSUM, STATUS.DUPLICATE, STATUS.SCIENTIFIC, STATUS.EMPTY];
+  const wantBarcode = settings().type !== 'qr';
+  const qrOnly = wantBarcode
+    ? state.results.filter((r) => r.status === STATUS.VALID && !r.barcode.ok).length
+    : 0;
+  const order = [STATUS.DUPLICATE, STATUS.SCIENTIFIC, STATUS.TOOLONG, STATUS.EMPTY];
   const names = {
-    [STATUS.FORMAT]: 'รูปแบบผิด',
-    [STATUS.CHECKSUM]: 'ไม่ผ่านสูตรตรวจเลขบัตร',
     [STATUS.DUPLICATE]: 'ซ้ำ',
-    [STATUS.SCIENTIFIC]: 'ถูก Excel แปลงเป็น E+12',
-    [STATUS.EMPTY]: 'ไม่มีเลขบัตร',
+    [STATUS.SCIENTIFIC]: 'ถูก Excel แปลงเป็น E+',
+    [STATUS.TOOLONG]: 'ยาวเกิน QR',
+    [STATUS.EMPTY]: 'ว่าง',
   };
-  el.breakdown.innerHTML = problem
-    ? order
-        .filter((s) => counts[s])
-        .map((s) => `<span class="tally tally--${s}"><span class="mark mark--${s}">${ICONS[s]}</span>${names[s]} ${fmt(counts[s])}</span>`)
-        .join('')
-    : valid
-      ? `<span class="tally tally--valid"><span class="mark mark--valid">${ICONS.valid}</span>ทุกแถวถูกต้อง</span>`
-      : '';
+  const tallies = order
+    .filter((s) => counts[s])
+    .map((s) => `<span class="tally tally--${s}"><span class="mark mark--${s}">${ICONS[s]}</span>${names[s]} ${fmt(counts[s])}</span>`);
+  if (qrOnly) tallies.push(`<span class="tally"><span class="mark mark--info">${ICONS.info}</span>ได้เฉพาะ QR ${fmt(qrOnly)}</span>`);
+  if (!problem && valid) tallies.unshift(`<span class="tally tally--valid"><span class="mark mark--valid">${ICONS.valid}</span>ทุกแถวพร้อมสร้าง</span>`);
+  el.breakdown.innerHTML = tallies.join('');
 
   renderAlerts(counts);
 
-  const extraCols = (state.table[0] || []).map((_, c) => c).filter((c) => c !== state.idCol);
-  const extraName = state.hasHeader ? extraCols.map((c) => state.table[0][c]).filter(Boolean).join(' / ') : '';
-  el.thSerial.textContent = extraName ? `เลขบัตรประชาชน และ ${extraName}` : 'เลขบัตรประชาชน';
+  const extraCols = extraColumns();
+  const valueName = columnName(state.col) || 'ข้อมูล';
+  const extraName = extraCols.map(columnName).filter(Boolean).join(' / ');
+  el.thSerial.textContent = extraName ? `${valueName} และ ${extraName}` : valueName;
 
   const source = dataRows();
-  el.rows.innerHTML = state.results.map((r, i) => rowHtml(r, i, source[i], extraCols)).join('');
+  el.rows.innerHTML = state.results.map((r, i) => rowHtml(r, i, source[i], extraCols, wantBarcode)).join('');
   // ใส่ภาพทีหลังผ่าน DOM: เร็วกว่าให้ browser parse data URL หลาย MB ใน HTML
   if (state.codes) {
     el.rows.querySelectorAll('.codes').forEach((btn) => {
@@ -433,7 +409,7 @@ function applyFilter() {
   const valid = state.results.filter((r) => r.status === STATUS.VALID).length;
   const shown = state.filter === 'all' ? state.results.length : state.filter === 'valid' ? valid : state.results.length - valid;
   el.filterEmpty.hidden = shown > 0;
-  el.filterEmpty.textContent = state.filter === 'problem' ? 'ไม่มีรายการที่ต้องแก้ไข' : 'ยังไม่มีเลขบัตรที่ถูกต้อง';
+  el.filterEmpty.textContent = state.filter === 'problem' ? 'ไม่มีรายการที่ต้องแก้ไข' : 'ยังไม่มีรายการที่พร้อมสร้าง';
 }
 
 // ---------- เหตุการณ์ ----------
@@ -449,9 +425,9 @@ el.paste.addEventListener('input', (e) => {
   else timer = setTimeout(() => readInput({ fresh }), 250);
 });
 
-el.idColumn.addEventListener('change', () => {
-  state.idCol = Number(el.idColumn.value);
-  state.hasHeader = hasHeaderRow(state.table, state.idCol) || state.hasHeader;
+el.column.addEventListener('change', () => {
+  state.col = Number(el.column.value);
+  state.hasHeader = hasHeaderRow(state.table, state.col) || state.hasHeader;
   validate();
   renderOptions();
   render();
@@ -505,18 +481,13 @@ el.clear.addEventListener('click', () => {
   el.paste.focus();
 });
 
-// ตั้งค่าเปลี่ยน: ถ้าเคยสร้างแล้ว สร้างใหม่ให้อัตโนมัติ
-document.querySelectorAll('input[name="type"], input[name="size"], #show-text, #mask').forEach((input) =>
+// ตั้งค่าเปลี่ยน: ถ้าเคยสร้างแล้ว สร้างใหม่ให้อัตโนมัติ (ยังไม่สร้าง = อัปเดตตาราง เช่น ข้อความ "ได้เฉพาะ QR")
+document.querySelectorAll('input[name="type"], input[name="size"], #show-text, #mask, #skip').forEach((input) =>
   input.addEventListener('change', () => {
     if (state.codes) generate();
-    else renderGenerate();
+    else render();
   }),
 );
-
-el.skip.addEventListener('change', () => {
-  if (state.codes) generate();
-  else renderGenerate();
-});
 
 // คัดลอกรายการที่ต้องแก้ไข (วางใน Excel ได้เป็นตาราง)
 async function copyText(text) {
@@ -557,37 +528,13 @@ el.cancel.addEventListener('click', () => {
 });
 
 // ดูรหัสขนาดจริง
-// ยืนยันใช้เลขที่ไม่ผ่านสูตรตรวจ: ถ้าสร้างรหัสแล้ว สร้าง/ลบเฉพาะแถวนั้น ไม่ต้องสร้างใหม่ทั้งหมด
-el.rows.addEventListener('change', async (e) => {
-  const box = e.target.closest('input[data-confirm]');
-  if (!box) return;
-  const index = Number(box.dataset.confirm);
-  const r = state.results[index];
-  if (box.checked) state.confirmed.add(r.id);
-  else state.confirmed.delete(r.id);
-
-  if (state.codes && state.codesFor.skipProblems) {
-    if (box.checked) {
-      const one = await generateAll([{ index, id: r.id }], state.codesFor, () => {});
-      if (!state.codes) return; // ข้อมูลเปลี่ยนระหว่างทาง
-      state.codes.set(index, one.get(index));
-    } else {
-      state.codes.delete(index);
-    }
-  }
-  const wrap = document.querySelector('.ledger-wrap');
-  const top = wrap.scrollTop;
-  render();
-  wrap.scrollTop = top;
-});
-
 el.rows.addEventListener('click', (e) => {
   const btn = e.target.closest('.codes');
   if (!btn) return;
   const index = Number(btn.dataset.index);
   const c = state.codes.get(index);
   const r = state.results[index];
-  el.viewerTitle.textContent = `แถว ${index + 1}: ${r.id.length === 13 ? formatId(r.id) : r.id}`;
+  el.viewerTitle.textContent = `แถว ${index + 1}: ${r.value}`;
   el.viewerBody.innerHTML = [
     c.qr ? `<figure><img src="${c.qr.url}" width="${c.qr.w}" height="${c.qr.h}" alt="QR Code ของแถว ${index + 1}" /><figcaption>QR Code</figcaption></figure>` : '',
     c.barcode ? `<figure><img src="${c.barcode.url}" width="${c.barcode.w}" height="${c.barcode.h}" alt="Barcode ของแถว ${index + 1}" /><figcaption>Barcode (Code 128)</figcaption></figure>` : '',
@@ -604,4 +551,5 @@ el.viewer.addEventListener('click', (e) => {
 hydrateIcons();
 render();
 renderGutter();
-el.paste.focus();
+// โฟกัสช่องวางข้อมูลเฉพาะเครื่องที่ใช้เมาส์ (มือถือ/แท็บเล็ตจะไม่เด้งคีย์บอร์ดขึ้นมาเอง)
+if (window.matchMedia('(pointer: fine)').matches) el.paste.focus({ preventScroll: true });

@@ -1,6 +1,8 @@
-# QR & Barcode Generator (เลขบัตรประชาชน)
+# QR & Barcode Generator
 
-Web App บน Google Apps Script สำหรับสร้าง QR Code และ Barcode (Code 128) จากเลขบัตรประจำตัวประชาชนที่คัดลอกมาจาก Excel ตรวจความถูกต้องของเลข แล้วส่งออกเป็นไฟล์ `.xlsx` ที่ฝังรูปไว้
+Web App บน Google Apps Script สำหรับสร้าง QR Code และ Barcode (Code 128) จากข้อมูลอะไรก็ได้ที่คัดลอกมาจาก Excel (รหัสสินค้า เลขพัสดุ ลิงก์ ข้อความ ฯลฯ) ตรวจค่าว่าง ค่าซ้ำ และตัวเลขที่ Excel แปลงเป็น E+ แล้วส่งออกเป็นไฟล์ `.xlsx` ที่ฝังรูปไว้ ใช้ได้ทั้งคอมพิวเตอร์ แท็บเล็ต และมือถือ
+
+ข้อมูลที่มีภาษาไทยหรือยาวเกิน 80 ตัวอักษรได้เฉพาะ QR เพราะ Code 128 ใส่ได้แค่ ASCII
 
 **ข้อมูลไม่ออกจากเครื่องผู้ใช้:** การตรวจเลข การสร้างรูป และการสร้างไฟล์ Excel ทำใน browser ทั้งหมด ฝั่ง server (Apps Script) มีหน้าที่แค่ส่งหน้าเว็บให้
 
@@ -49,7 +51,7 @@ URL ของ Web App: `https://script.google.com/macros/s/<deploymentId>/exec`
 - **Browser ถูกล็อกไม่ให้ส่งข้อมูลออก:** ตอน build จะใส่ Content-Security-Policy `connect-src 'none'` (ดู `scripts/csp-plugin.js`) browser จะบล็อก fetch/XHR/WebSocket/beacon ทุกชนิดจากหน้านี้
 - **ไม่โหลดอะไรจากภายนอก:** JavaScript, CSS และฟอนต์ถูกรวมไว้ใน `index.html` ไฟล์เดียว ไม่มี CDN
 - **มีเทสต์คุมไว้:** `tests/privacy.test.js` จะล้มทันทีถ้ามีใครเพิ่มโค้ดที่ส่งข้อมูลออกหรือให้ server เก็บ/log ข้อมูล
-- **ข้อควรระวัง:** Barcode และ QR ไม่ใช่การเข้ารหัสลับ ใครสแกนก็อ่านเลขบัตรได้ ต้องควบคุมการแจกจ่ายไฟล์ Excel ที่ส่งออกเอง ตัวเลือก "ซ่อนเลขบางส่วน" ซ่อนแค่ตัวเลขที่พิมพ์ใต้ Barcode เท่านั้น
+- **ข้อควรระวัง:** Barcode และ QR ไม่ใช่การเข้ารหัสลับ ใครสแกนก็อ่านข้อมูลได้ ถ้าเป็นข้อมูลส่วนบุคคลต้องควบคุมการแจกจ่ายไฟล์ Excel ที่ส่งออกเอง ตัวเลือก "ซ่อนบางส่วน" ซ่อนแค่ข้อความที่พิมพ์ใต้ Barcode เท่านั้น
 
 ### ตรวจหลัง deploy
 
@@ -65,10 +67,10 @@ src/server/appsscript.json  manifest + สิทธิ์ Web App
 src/client/
   index.html, styles.css, fonts.css   หน้าเว็บ
   main.js        เชื่อมหน้าจอกับ logic ทั้งหมด
-  parser.js      แยกข้อความที่วางจาก Excel เป็นตาราง, เดาคอลัมน์เลขบัตรและหัวตาราง
-  validator.js   ตรวจเลข 13 หลัก, checksum, ซ้ำ, E+12
+  parser.js      แยกข้อความที่วางจาก Excel เป็นตาราง, เดาคอลัมน์และหัวตาราง, เลขแถวข้างกล่อง
+  validator.js   ตรวจค่าว่าง, ซ้ำ, E+ จาก Excel, ยาวเกิน QR, Barcode ใส่ได้ไหม
   messages.js    ข้อความสถานะภาษาไทย
-  codes.js       ขนาดสำเร็จรูป, การซ่อนเลข, ตัวเลือก Barcode
+  codes.js       ขนาดสำเร็จรูป, การซ่อนบางส่วน (เหลือ 4 ตัวท้าย), ตัวเลือก Barcode
   generator.js   สร้างภาพ QR/Barcode (แบ่งเป็นช่วงไม่ให้ browser ค้าง)
   exporter.js    สร้างไฟล์ .xlsx ด้วย ExcelJS
   report.js      รายการที่ต้องแก้ไข (คัดลอกไปวางใน Excel)

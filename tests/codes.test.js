@@ -1,17 +1,15 @@
 import { describe, it, expect } from 'vitest';
-import { formatId, maskId, PRESETS, selectTargets, barcodeOptions } from '../src/client/codes.js';
+import { maskValue, PRESETS, selectTargets, barcodeOptions } from '../src/client/codes.js';
 
-const A = '1101700230708';
-
-describe('formatId', () => {
-  it('formats 13 digits as 1-4-5-2-1', () => {
-    expect(formatId(A)).toBe('1-1017-00230-70-8');
+describe('maskValue', () => {
+  it('keeps the last 4 characters and hides the rest with X', () => {
+    expect(maskValue('1101700230708')).toBe('XXXXXXXXX0708');
+    expect(maskValue('ABC-12345')).toBe('XXXXX2345');
   });
-});
 
-describe('maskId', () => {
-  it('keeps the first digit and the last three, hides the rest', () => {
-    expect(maskId(A)).toBe('1-XXXX-XXXXX-70-8');
+  it('hides everything when the value is 4 characters or shorter', () => {
+    expect(maskValue('1234')).toBe('XXXX');
+    expect(maskValue('AB')).toBe('XX');
   });
 });
 
@@ -25,53 +23,46 @@ describe('PRESETS', () => {
 });
 
 describe('selectTargets', () => {
+  const ok = { ok: true };
   const results = [
-    { id: A, status: 'valid' },
-    { id: '1101700230705', status: 'checksum' },
-    { id: A, status: 'duplicate' },
-    { id: '123', status: 'format' },
-    { id: '1.1E+12', status: 'scientific' },
-    { id: '', status: 'empty' },
+    { value: 'A', status: 'valid', barcode: ok },
+    { value: 'A', status: 'duplicate', barcode: ok, duplicateOf: 0 },
+    { value: '1.1E+12', status: 'scientific', barcode: ok },
+    { value: '', status: 'empty', barcode: ok },
+    { value: 'x', status: 'toolong', barcode: ok },
+    { value: 'ไทย', status: 'valid', barcode: { ok: false, reason: 'nonascii' } },
   ];
 
-  it('takes only valid rows when skipping problems', () => {
-    expect(selectTargets(results, { skipProblems: true }).map((t) => t.index)).toEqual([0]);
+  it('takes valid rows (including ones that can only get a QR) when skipping problems', () => {
+    expect(selectTargets(results, { skipProblems: true }).map((t) => t.index)).toEqual([0, 5]);
   });
 
-  it('also takes checksum rows the user confirmed, while still skipping other problems', () => {
-    const confirmed = new Set(['1101700230705', '123']);
-    expect(selectTargets(results, { skipProblems: true, confirmed }).map((t) => t.index)).toEqual([0, 1]);
+  it('also takes duplicates when not skipping, but never scientific, empty or too long', () => {
+    expect(selectTargets(results, { skipProblems: false }).map((t) => t.index)).toEqual([0, 1, 5]);
   });
 
-  it('ignores confirmations for ids that are not checksum failures', () => {
-    const confirmed = new Set(['123', '1.1E+12', A]);
-    expect(selectTargets(results, { skipProblems: true, confirmed }).map((t) => t.index)).toEqual([0]);
-  });
-
-  it('takes every row with an id when not skipping, but never scientific or empty', () => {
-    expect(selectTargets(results, { skipProblems: false }).map((t) => t.index)).toEqual([0, 1, 2, 3]);
+  it('passes the value and whether a barcode is possible', () => {
+    expect(selectTargets(results, { skipProblems: true })[1]).toEqual({ index: 5, value: 'ไทย', barcodeOk: false });
   });
 });
 
 describe('barcodeOptions', () => {
   it('uses Code 128 with a quiet zone of at least 10 bar widths', () => {
-    const o = barcodeOptions(A, PRESETS.medium, { showText: true, mask: false });
+    const o = barcodeOptions('ABC', PRESETS.medium, { showText: true, mask: false });
     expect(o.format).toBe('CODE128');
     expect(o.marginLeft).toBeGreaterThanOrEqual(10 * o.width);
     expect(o.marginRight).toBeGreaterThanOrEqual(10 * o.width);
   });
 
-  it('shows the formatted number under the bars', () => {
-    const o = barcodeOptions(A, PRESETS.medium, { showText: true, mask: false });
-    expect(o.displayValue).toBe(true);
-    expect(o.text).toBe('1-1017-00230-70-8');
+  it('shows the value under the bars as-is', () => {
+    expect(barcodeOptions('AB-12', PRESETS.medium, { showText: true, mask: false }).text).toBe('AB-12');
   });
 
-  it('shows the masked number when masking', () => {
-    expect(barcodeOptions(A, PRESETS.medium, { showText: true, mask: true }).text).toBe('1-XXXX-XXXXX-70-8');
+  it('shows the masked value when masking', () => {
+    expect(barcodeOptions('AB-12345', PRESETS.medium, { showText: true, mask: true }).text).toBe('XXXX2345');
   });
 
-  it('can hide the number', () => {
-    expect(barcodeOptions(A, PRESETS.medium, { showText: false, mask: false }).displayValue).toBe(false);
+  it('can hide the text', () => {
+    expect(barcodeOptions('A', PRESETS.medium, { showText: false, mask: false }).displayValue).toBe(false);
   });
 });

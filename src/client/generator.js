@@ -12,7 +12,8 @@ const QR_MARGIN = 4; // ขอบเงียบ 4 โมดูลตามม�
 export function qrImage(id, preset) {
   const { size, data: bits } = QRCode.create(id, { errorCorrectionLevel: 'M' }).modules;
   const modulesWithMargin = size + QR_MARGIN * 2;
-  const scale = Math.max(1, Math.floor(preset.qr / modulesWithMargin));
+  // อย่างน้อย 3px ต่อโมดูลให้สแกนได้ (ข้อมูลยาวมากภาพจะใหญ่กว่าขนาดที่ตั้งไว้)
+  const scale = Math.max(3, Math.floor(preset.qr / modulesWithMargin));
   const width = modulesWithMargin * scale;
   const data = new Uint8ClampedArray(width * width * 4).fill(255);
   for (let my = 0; my < size; my++) {
@@ -45,7 +46,7 @@ export function makeBarcode(id, preset, textOpts, canvas = document.createElemen
 
 /**
  * สร้างรหัสทีละช่วงเวลาสั้น ๆ (~50ms) แล้วคืนเวลาให้หน้าจอ เพื่อไม่ให้ browser ค้าง
- * @param {{index:number,id:string}[]} targets
+ * @param {{index:number,value:string,barcodeOk:boolean}[]} targets
  * @param {{preset, type:'both'|'qr'|'barcode', showText:boolean, mask:boolean}} settings
  * @param {(done:number,total:number)=>void} onProgress
  * @param {{cancelled:boolean}} signal
@@ -69,8 +70,9 @@ export async function generateAll(targets, settings, onProgress, signal = { canc
     while (i < targets.length && performance.now() < sliceEnd) {
       const t = targets[i++];
       const codes = {};
-      if (settings.type !== 'barcode') codes.qr = makeQr(t.id, settings.preset, qrCanvas);
-      if (settings.type !== 'qr') codes.barcode = makeBarcode(t.id, settings.preset, settings, bcCanvas);
+      if (settings.type !== 'barcode') codes.qr = makeQr(t.value, settings.preset, qrCanvas);
+      // ข้อมูลที่ Barcode ใส่ไม่ได้ (ภาษาไทย / ยาวเกิน) ได้เฉพาะ QR
+      if (settings.type !== 'qr' && t.barcodeOk) codes.barcode = makeBarcode(t.value, settings.preset, settings, bcCanvas);
       out.set(t.index, codes);
     }
     onProgress(i, targets.length);

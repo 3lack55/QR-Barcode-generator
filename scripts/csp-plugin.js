@@ -1,6 +1,6 @@
 // ใส่ Content-Security-Policy ลงหน้าเว็บตอน build
 // connect-src 'none' = browser จะไม่ยอมให้หน้านี้ส่งข้อมูลออกไปที่ใดเลย (fetch/XHR/WebSocket/beacon)
-// จึงรับประกันระดับ browser ว่าเลขบัตรไม่ถูกส่งออกนอกเครื่อง
+// จึงรับประกันระดับ browser ว่าข้อมูลไม่ถูกส่งออกนอกเครื่อง
 // ไม่กำหนด script-src/style-src เพราะ Apps Script ฉีดสคริปต์ของตัวเองเข้ามาในหน้า และโค้ดเราเป็น inline ทั้งหมด
 export const CSP = [
   "connect-src 'none'",

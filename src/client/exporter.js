@@ -1,6 +1,5 @@
 // สร้างไฟล์ .xlsx ที่ฝังรูป QR และ Barcode (ทำงานใน browser)
 import ExcelJS from 'exceljs';
-import { STATUS } from './validator.js';
 
 const PAD = 8; // ช่องว่างรอบรูปในเซลล์ (px)
 const PX_PER_CHAR = 7; // ความกว้างคอลัมน์ Excel 1 หน่วย ≈ 7px
@@ -23,7 +22,7 @@ export function exportRows({ results, source, extraCols, codes, skipProblems, in
     if (skipProblems && !c) return;
     rows.push({
       no: i + 1,
-      id: r.status === STATUS.EMPTY ? '' : r.id,
+      value: r.value,
       extras: includeExtra ? extraCols.map((col) => source[i][col] ?? '') : [],
       codes: c,
     });
@@ -36,14 +35,14 @@ export function exportRows({ results, source, extraCols, codes, skipProblems, in
  * @param {{extraHeaders:string[], hasQr:boolean, hasBarcode:boolean}} opts
  * @param {(done:number,total:number)=>void} [onProgress] เรียกทุก ~100 แถว และคืนเวลาให้หน้าจอ
  */
-export async function buildWorkbook(rows, { extraHeaders, hasQr, hasBarcode }, onProgress) {
+export async function buildWorkbook(rows, { extraHeaders, valueHeader, hasQr, hasBarcode }, onProgress) {
   const wb = new ExcelJS.Workbook();
   wb.creator = 'QR & Barcode Generator';
   wb.created = new Date();
   const ws = wb.addWorksheet('QR & Barcode', { views: [{ state: 'frozen', ySplit: 1 }] });
 
   const extras = rows[0]?.extras.length ? extraHeaders : [];
-  const headers = ['ลำดับ', 'เลขบัตรประชาชน', ...extras];
+  const headers = ['ลำดับ', valueHeader || 'ข้อมูล', ...extras];
   const qrCol = hasQr ? headers.push('QR Code') - 1 : -1;
   const bcCol = hasBarcode ? headers.push('Barcode') - 1 : -1;
 
@@ -79,13 +78,13 @@ export async function buildWorkbook(rows, { extraHeaders, hasQr, hasBarcode }, o
       onProgress(k, rows.length);
       await new Promise((res) => setTimeout(res, 0));
     }
-    const values = [r.no, r.id, ...r.extras];
+    const values = [r.no, r.value, ...r.extras];
     if (qrCol >= 0) values.push('');
     if (bcCol >= 0) values.push('');
     const row = ws.addRow(values);
     row.alignment = { vertical: 'middle', wrapText: true };
     row.getCell(2).numFmt = '@';
-    row.getCell(2).value = r.id; // บังคับเป็นข้อความ ไม่ให้ Excel แปลงเป็น 1.10E+12
+    row.getCell(2).value = r.value; // บังคับเป็นข้อความ ไม่ให้ Excel แปลงเป็น 1.10E+12 หรือตัดเลข 0 นำหน้า
 
     const rowIndex = k + 1; // 0-based ของ ExcelJS (แถว 0 = หัวตาราง)
     const imgs = [];

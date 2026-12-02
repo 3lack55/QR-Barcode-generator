@@ -16,13 +16,13 @@ const QR = { url: pngDataUrl(150, 150), w: 150, h: 150 };
 const BC = { url: pngDataUrl(280, 90), w: 280, h: 90 };
 
 const results = [
-  { raw: A, id: A, status: 'valid' },
-  { raw: '1101700230705', id: '1101700230705', status: 'checksum' },
-  { raw: B, id: B, status: 'valid' },
+  { raw: A, value: A, status: 'valid' },
+  { raw: A, value: A, status: 'duplicate', duplicateOf: 0 },
+  { raw: B, value: B, status: 'valid' },
 ];
 const source = [
   ['สมชาย', 'ใจดี', A],
-  ['สมหญิง', 'รักเรียน', '1101700230705'],
+  ['สมหญิง', 'รักเรียน', A],
   ['วันเพ็ญ', 'แสงทอง', B],
 ];
 const codes = new Map([
@@ -59,7 +59,7 @@ describe('exportRows', () => {
 describe('buildWorkbook', () => {
   async function roundTrip(opts) {
     const rows = exportRows({ results, source, extraCols: [0, 1], codes, skipProblems: false, includeExtra: true });
-    const wb = await buildWorkbook(rows, { extraHeaders: ['ชื่อ', 'นามสกุล'], hasQr: true, hasBarcode: true, ...opts });
+    const wb = await buildWorkbook(rows, { extraHeaders: ['ชื่อ', 'นามสกุล'], valueHeader: 'รหัส', hasQr: true, hasBarcode: true, ...opts });
     const buf = await wb.xlsx.writeBuffer();
     const back = new ExcelJS.Workbook();
     await back.xlsx.load(buf);
@@ -74,10 +74,16 @@ describe('buildWorkbook', () => {
 
   it('writes the header row in order', async () => {
     const ws = await roundTrip();
-    expect(ws.getRow(1).values.slice(1)).toEqual(['ลำดับ', 'เลขบัตรประชาชน', 'ชื่อ', 'นามสกุล', 'QR Code', 'Barcode']);
+    expect(ws.getRow(1).values.slice(1)).toEqual(['ลำดับ', 'รหัส', 'ชื่อ', 'นามสกุล', 'QR Code', 'Barcode']);
   });
 
-  it('stores the id as text so Excel never turns it into 1.10E+12', async () => {
+  it('uses "ข้อมูล" as the value column header when none is given', async () => {
+    const rows = exportRows({ results, source, extraCols: [], codes, skipProblems: true, includeExtra: false });
+    const wb = await buildWorkbook(rows, { extraHeaders: [], hasQr: true, hasBarcode: false });
+    expect(wb.worksheets[0].getRow(1).values.slice(1)).toEqual(['ลำดับ', 'ข้อมูล', 'QR Code']);
+  });
+
+  it('stores the value as text so Excel never turns it into 1.10E+12', async () => {
     const ws = await roundTrip();
     const cell = ws.getCell('B2');
     expect(cell.value).toBe(A);
@@ -113,7 +119,7 @@ describe('buildWorkbook', () => {
 
   it('leaves out the QR column when exporting barcodes only', async () => {
     const ws = await roundTrip({ hasQr: false });
-    expect(ws.getRow(1).values.slice(1)).toEqual(['ลำดับ', 'เลขบัตรประชาชน', 'ชื่อ', 'นามสกุล', 'Barcode']);
+    expect(ws.getRow(1).values.slice(1)).toEqual(['ลำดับ', 'รหัส', 'ชื่อ', 'นามสกุล', 'Barcode']);
     expect(ws.getImages()).toHaveLength(2);
   });
 

@@ -1,56 +1,60 @@
-// ตรวจว่ารหัสที่สร้าง "อ่านกลับ" ได้ตรงกับเลขบัตรทุกตัว
+// ตรวจว่ารหัสที่สร้าง "อ่านกลับ" ได้ตรงกับข้อมูลทุกตัว
 import { describe, it, expect } from 'vitest';
 import jsQR from 'jsqr';
 import JsBarcode from 'jsbarcode';
 import { qrImage } from '../src/client/generator.js';
 import { barcodeOptions, PRESETS } from '../src/client/codes.js';
 
-const IDS = ['1101700230708', '1234567890121', '3100500123458', '5000000000010'];
+const VALUES = ['1101700230708', 'ABC-001', 'https://example.com/a?b=1', 'สินค้า ล็อต 12/3', '00042'];
 
 describe('qrImage', () => {
   for (const size of ['small', 'medium', 'large']) {
-    it(`QR (${size}) decodes back to the exact id`, () => {
-      for (const id of IDS) {
-        const img = qrImage(id, PRESETS[size]);
-        expect(jsQR(img.data, img.width, img.width)?.data).toBe(id);
+    it(`QR (${size}) decodes back to the exact value, Thai text included`, () => {
+      for (const v of VALUES) {
+        const img = qrImage(v, PRESETS[size]);
+        expect(jsQR(img.data, img.width, img.width)?.data).toBe(v);
       }
     });
   }
 
-  it('uses a whole number of pixels per module (crisp edges) and stays within the preset size', () => {
+  it('uses a whole number of pixels per module (crisp edges) and never shrinks below 3px per module', () => {
     for (const size of ['small', 'medium', 'large']) {
-      const img = qrImage(IDS[0], PRESETS[size]);
+      const img = qrImage('ABC-001', PRESETS[size]);
       expect(img.width).toBeLessThanOrEqual(PRESETS[size].qr);
       expect(img.width % img.modulesWithMargin).toBe(0);
       expect(img.width / img.modulesWithMargin).toBeGreaterThanOrEqual(3);
     }
   });
 
+  it('grows past the preset size for long values rather than becoming unscannable', () => {
+    const img = qrImage('X'.repeat(500), PRESETS.small);
+    expect(img.width / img.modulesWithMargin).toBeGreaterThanOrEqual(2);
+    expect(jsQR(img.data, img.width, img.width)?.data).toBe('X'.repeat(500));
+  });
+
   it('keeps a 4-module white quiet zone', () => {
-    const img = qrImage(IDS[0], PRESETS.medium);
+    const img = qrImage('ABC', PRESETS.medium);
     const scale = img.width / img.modulesWithMargin;
     for (let x = 0; x < 4 * scale; x++) {
-      const i = (x * img.width + x) * 4; // diagonal pixels inside the margin
+      const i = (x * img.width + x) * 4;
       expect(img.data[i]).toBe(255);
     }
   });
 });
 
 describe('barcode encoding', () => {
-  it('bars encode the raw id: identical to a plain Code 128 of the id, whatever text is shown', () => {
-    for (const id of IDS) {
+  it('bars encode the raw value: identical to a plain Code 128, whatever text is shown', () => {
+    for (const v of ['1101700230708', 'ABC-001', '00042']) {
       const plain = {};
-      JsBarcode(plain, id, { format: 'CODE128' });
-      expect(plain.encodings[0].text).toBe(id);
-
+      JsBarcode(plain, v, { format: 'CODE128' });
       for (const textOpts of [
         { showText: true, mask: true },
         { showText: true, mask: false },
         { showText: false, mask: false },
       ]) {
         const ours = {};
-        JsBarcode(ours, id, barcodeOptions(id, PRESETS.medium, textOpts));
-        expect(ours.encodings[0].data).toBe(plain.encodings[0].data);
+        JsBarcode(ours, v, barcodeOptions(v, PRESETS.medium, textOpts));
+        expect(ours.encodings.map((e) => e.data).join('')).toBe(plain.encodings.map((e) => e.data).join(''));
       }
     }
   });

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseTable, guessIdColumn, hasHeaderRow, lineLabels } from '../src/client/parser.js';
+import { parseTable, guessColumn, hasHeaderRow, lineLabels } from '../src/client/parser.js';
 
 describe('parseTable', () => {
   it('splits Excel copy into rows by newline and columns by tab', () => {
@@ -49,56 +49,36 @@ describe('parseTable', () => {
   });
 });
 
-describe('guessIdColumn', () => {
-  it('picks the column that looks most like 13-digit ids', () => {
-    const rows = [
-      ['สมชาย', 'ใจดี', '1-1017-00230-70-8'],
-      ['สมหญิง', 'รักงาน', '1234567890121'],
-    ];
-    expect(guessIdColumn(rows)).toBe(2);
+describe('guessColumn', () => {
+  it('picks the first column that has any data', () => {
+    expect(guessColumn([['', 'A'], ['', 'B']])).toBe(1);
+    expect(guessColumn([['x', 'A']])).toBe(0);
   });
 
-  it('counts Excel scientific notation as an id column', () => {
-    const rows = [
-      ['1.10170E+12', 'นาย ก'],
-      ['1.23457E+12', 'นาย ข'],
-    ];
-    expect(guessIdColumn(rows)).toBe(0);
-  });
-
-  it('falls back to column 0 when nothing looks like an id', () => {
-    expect(guessIdColumn([['a', 'b']])).toBe(0);
-    expect(guessIdColumn([])).toBe(0);
+  it('falls back to column 0 for an empty table', () => {
+    expect(guessColumn([])).toBe(0);
   });
 });
 
 describe('hasHeaderRow', () => {
-  it('detects a header when the first id cell is text and later ones are ids', () => {
-    const rows = [
-      ['ชื่อ', 'เลขบัตรประชาชน'],
-      ['นาย ก', '1101700230708'],
-    ];
-    expect(hasHeaderRow(rows, 1)).toBe(true);
+  it('detects a header by common header words', () => {
+    expect(hasHeaderRow([['รหัสสินค้า'], ['A-001'], ['A-002']], 0)).toBe(true);
+    expect(hasHeaderRow([['Code'], ['X1'], ['X2']], 0)).toBe(true);
+    expect(hasHeaderRow([['เลขบัตรประชาชน'], ['1101700230708']], 0)).toBe(true);
   });
 
-  it('says no header when the first row is already an id', () => {
-    const rows = [
-      ['นาย ก', '1101700230708'],
-      ['นาย ข', '1234567890121'],
-    ];
-    expect(hasHeaderRow(rows, 1)).toBe(false);
+  it('detects a text header above a column of numbers', () => {
+    expect(hasHeaderRow([['ยอด'], ['100'], ['250'], ['3,000']], 0)).toBe(true);
   });
 
-  it('says no header when the first id cell is a typo of a number', () => {
-    const rows = [
-      ['12345', ''],
-      ['1101700230708', ''],
-    ];
-    expect(hasHeaderRow(rows, 0)).toBe(false);
+  it('says no header when the first row looks like the rest', () => {
+    expect(hasHeaderRow([['A-001'], ['A-002'], ['A-003']], 0)).toBe(false);
+    expect(hasHeaderRow([['100'], ['200']], 0)).toBe(false);
   });
 
-  it('says no header for a single row', () => {
-    expect(hasHeaderRow([['เลขบัตร']], 0)).toBe(false);
+  it('says no header for a single row or an empty first cell', () => {
+    expect(hasHeaderRow([['รหัส']], 0)).toBe(false);
+    expect(hasHeaderRow([[''], ['A']], 0)).toBe(false);
   });
 });
 

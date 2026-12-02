@@ -1,96 +1,89 @@
 import { describe, it, expect } from 'vitest';
-import { isValidThaiId, normalizeId, validateIds, expectedCheckDigit } from '../src/client/validator.js';
+import { normalizeValue, validateValues, barcodeCheck, QR_MAX_BYTES, BARCODE_MAX_CHARS } from '../src/client/validator.js';
 
-// เลขตัวอย่างที่ checksum ถูกต้อง (สร้างขึ้นเอง ไม่ใช่ของบุคคลจริง)
-const A = '1101700230708';
-const B = '1234567890121';
-const C = '3100500123458';
-
-describe('isValidThaiId', () => {
-  it('accepts a 13-digit id with a correct checksum', () => {
-    expect(isValidThaiId(A)).toBe(true);
-    expect(isValidThaiId(B)).toBe(true);
+describe('normalizeValue', () => {
+  it('trims surrounding spaces and non-breaking spaces but keeps inner text as-is', () => {
+    expect(normalizeValue('  AB-12 34 ')).toBe('AB-12 34');
   });
 
-  it('rejects a 13-digit id with a wrong checksum digit', () => {
-    expect(isValidThaiId('1101700230705')).toBe(false);
+  it('removes zero-width characters pasted from web pages', () => {
+    expect(normalizeValue('​ABC﻿')).toBe('ABC');
   });
 
-  it('rejects ids that are not exactly 13 digits', () => {
-    expect(isValidThaiId('123456789012')).toBe(false);
-    expect(isValidThaiId('12345678901234')).toBe(false);
-    expect(isValidThaiId('12345678901a1')).toBe(false);
+  it('strips one leading apostrophe used to force Excel text', () => {
+    expect(normalizeValue("'0012345")).toBe('0012345');
+  });
+
+  it('keeps Thai text and symbols', () => {
+    expect(normalizeValue('สินค้า #12/3')).toBe('สินค้า #12/3');
   });
 });
 
-describe('expectedCheckDigit', () => {
-  it('returns the check digit the first 12 digits require', () => {
-    expect(expectedCheckDigit('1101700230705')).toBe(8);
-    expect(expectedCheckDigit('5000000000019')).toBe(0);
+describe('barcodeCheck', () => {
+  it('accepts printable English letters, digits and symbols', () => {
+    expect(barcodeCheck('ABC-123 /x').ok).toBe(true);
+  });
+
+  it('rejects Thai text (Code 128 cannot encode it)', () => {
+    expect(barcodeCheck('สินค้า1')).toEqual({ ok: false, reason: 'nonascii' });
+  });
+
+  it('rejects values too long to scan as a barcode', () => {
+    expect(barcodeCheck('A'.repeat(BARCODE_MAX_CHARS)).ok).toBe(true);
+    expect(barcodeCheck('A'.repeat(BARCODE_MAX_CHARS + 1))).toEqual({ ok: false, reason: 'long' });
   });
 });
 
-describe('normalizeId', () => {
-  it('removes dashes and spaces', () => {
-    expect(normalizeId('1-1017-00230-70-8')).toBe(A);
-    expect(normalizeId(' 1 1017 00230 70 8 ')).toBe(A);
+describe('validateValues', () => {
+  it('accepts any non-empty value', () => {
+    const r = validateValues(['1101700230708', 'ABC-001', 'สมชาย', '42']);
+    expect(r.map((x) => x.status)).toEqual(['valid', 'valid', 'valid', 'valid']);
   });
 
-  it('removes non-breaking spaces and zero-width chars pasted from Excel/web', () => {
-    expect(normalizeId(' 1101700230708​')).toBe(A);
+  it('keeps the original raw text and the cleaned value', () => {
+    expect(validateValues(['  A1 '])[0]).toMatchObject({ raw: '  A1 ', value: 'A1' });
   });
 
-  it('strips a leading apostrophe used to force Excel text', () => {
-    expect(normalizeId("'1101700230708")).toBe(A);
-  });
-
-  it('keeps letters so the validator can report a format error', () => {
-    expect(normalizeId('11017OO230708')).toBe('11017OO230708');
-  });
-});
-
-describe('validateIds', () => {
-  it('marks a correct id as valid', () => {
-    expect(validateIds([A])[0]).toMatchObject({ id: A, status: 'valid' });
-  });
-
-  it('marks an empty cell as empty', () => {
-    expect(validateIds(['  '])[0].status).toBe('empty');
+  it('marks empty cells as empty', () => {
+    expect(validateValues(['   '])[0].status).toBe('empty');
   });
 
   it('marks Excel scientific notation as scientific', () => {
-    expect(validateIds(['1.10170E+12'])[0].status).toBe('scientific');
-    expect(validateIds(['1.1017E+12'])[0].status).toBe('scientific');
+    expect(validateValues(['1.10170E+12'])[0].status).toBe('scientific');
+    expect(validateValues(['8.85E+15'])[0].status).toBe('scientific');
   });
 
-  it('marks wrong length or non-digits as format', () => {
-    expect(validateIds(['123456'])[0].status).toBe('format');
-    expect(validateIds(['11017OO230708'])[0].status).toBe('format');
+  it('does not flag normal values that merely contain E', () => {
+    expect(validateValues(['E12', 'SIZE-12E', '12E5'])[0].status).toBe('valid');
+    expect(validateValues(['12E5'])[0].status).toBe('valid');
   });
 
-  it('marks a bad check digit as checksum', () => {
-    expect(validateIds(['1101700230705'])[0].status).toBe('checksum');
+  it('marks values too large for a QR code as toolong', () => {
+    expect(validateValues(['A'.repeat(QR_MAX_BYTES)])[0].status).toBe('valid');
+    expect(validateValues(['A'.repeat(QR_MAX_BYTES + 1)])[0].status).toBe('toolong');
+    // Thai characters take 3 bytes each in UTF-8
+    expect(validateValues(['ก'.repeat(Math.floor(QR_MAX_BYTES / 3) + 1)])[0].status).toBe('toolong');
   });
 
-  it('marks the second and later occurrences as duplicate and points to the first row', () => {
-    const r = validateIds([A, B, '1-1017-00230-70-8', A]);
+  it('marks later copies as duplicate and points to the first row', () => {
+    const r = validateValues(['A', 'B', ' A ', 'A']);
     expect(r.map((x) => x.status)).toEqual(['valid', 'valid', 'duplicate', 'duplicate']);
     expect(r[2].duplicateOf).toBe(0);
     expect(r[3].duplicateOf).toBe(0);
   });
 
-  it('does not count invalid ids as the first occurrence of a duplicate', () => {
-    const r = validateIds(['1101700230705', '1101700230705']);
-    expect(r.map((x) => x.status)).toEqual(['checksum', 'checksum']);
+  it('treats different letter case as different values', () => {
+    expect(validateValues(['abc', 'ABC']).map((x) => x.status)).toEqual(['valid', 'valid']);
   });
 
-  it('keeps the original raw text', () => {
-    expect(validateIds(['1-1017-00230-70-8'])[0].raw).toBe('1-1017-00230-70-8');
+  it('attaches the barcode check to each row', () => {
+    const r = validateValues(['ABC', 'ไทย']);
+    expect(r[0].barcode.ok).toBe(true);
+    expect(r[1].barcode).toEqual({ ok: false, reason: 'nonascii' });
   });
 
   it('handles a large batch', () => {
-    const ids = Array.from({ length: 2000 }, (_, i) => (i % 2 ? C : B));
-    const r = validateIds(ids);
-    expect(r.filter((x) => x.status === 'valid')).toHaveLength(2);
+    const r = validateValues(Array.from({ length: 2000 }, (_, i) => `ITEM-${i % 1000}`));
+    expect(r.filter((x) => x.status === 'duplicate')).toHaveLength(1000);
   });
 });

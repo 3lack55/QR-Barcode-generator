@@ -1,7 +1,5 @@
 // แยกข้อความที่ copy มาจาก Excel / Google Sheets (tab-separated) เป็นตาราง
-import { normalizeId } from './validator.js';
-
-const SCIENTIFIC_RE = /^\d+(\.\d+)?e\+?\d+$/i;
+import { normalizeValue } from './validator.js';
 
 /**
  * แยกข้อความเป็นแถว/คอลัมน์ รองรับเซลล์ที่ Excel ครอบด้วย "..." (มี newline/tab/quote ข้างใน)
@@ -75,31 +73,29 @@ export function lineLabels(text, hasHeader) {
     });
 }
 
-/** เซลล์นี้ดูเหมือนเลขบัตร (13 หลัก หรือถูก Excel แปลงเป็น E+12) หรือไม่ */
-export function looksLikeId(cell) {
-  const v = normalizeId(cell);
-  return /^\d{13}$/.test(v) || SCIENTIFIC_RE.test(v);
-}
-
-/** เดาคอลัมน์เลขบัตรจากจำนวนเซลล์ที่ดูเหมือนเลขบัตร */
-export function guessIdColumn(rows) {
+/** คอลัมน์เริ่มต้น: คอลัมน์แรกที่มีข้อมูล */
+export function guessColumn(rows) {
   if (!rows.length) return 0;
-  let best = 0;
-  let bestScore = 0;
   for (let c = 0; c < rows[0].length; c++) {
-    const score = rows.reduce((n, r) => n + (looksLikeId(r[c]) ? 1 : 0), 0);
-    if (score > bestScore) {
-      best = c;
-      bestScore = score;
-    }
+    if (rows.some((r) => normalizeValue(r[c]))) return c;
   }
-  return best;
+  return 0;
 }
 
-/** แถวแรกเป็นหัวตาราง (เช่น "เลขบัตรประชาชน") หรือไม่ */
-export function hasHeaderRow(rows, idCol) {
+const HEADER_WORDS = /รหัส|เลข|ชื่อ|หมายเลข|ข้อมูล|ลำดับ|^(code|id|no\.?|sku|name|number|serial|barcode|qr|url|link)\b/i;
+const NUMBER_LIKE = /^[\d.,\-+\s]+$/;
+
+/**
+ * แถวแรกเป็นหัวตารางหรือไม่ (เดาให้ ผู้ใช้แก้ได้):
+ * มีคำที่มักใช้เป็นหัวตาราง หรือเป็นข้อความทั้งที่แถวอื่นส่วนใหญ่เป็นตัวเลข
+ */
+export function hasHeaderRow(rows, col) {
   if (rows.length < 2) return false;
-  const first = normalizeId(rows[0][idCol]);
-  if (!first || /^[\d.+eE]+$/.test(first)) return false;
-  return rows.slice(1).some((r) => looksLikeId(r[idCol]));
+  const first = normalizeValue(rows[0][col]);
+  if (!first) return false;
+  if (HEADER_WORDS.test(first)) return true;
+  if (NUMBER_LIKE.test(first)) return false;
+  const rest = rows.slice(1).map((r) => normalizeValue(r[col])).filter(Boolean);
+  const numeric = rest.filter((v) => NUMBER_LIKE.test(v)).length;
+  return rest.length > 0 && numeric / rest.length >= 0.8;
 }
