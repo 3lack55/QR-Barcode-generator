@@ -21,8 +21,8 @@ export function describeStatus(row) {
       };
     case STATUS.CHECKSUM:
       return {
-        label: 'เลขตรวจสอบไม่ตรง',
-        detail: `ถ้า 12 หลักแรกถูก หลักสุดท้ายต้องเป็น ${expectedCheckDigit(row.id)} อาจพิมพ์ผิดบางหลัก`,
+        label: 'ไม่ผ่านสูตรตรวจเลขบัตร',
+        detail: `ตามสูตร หลักที่ 13 ควรเป็น ${expectedCheckDigit(row.id)} แต่เป็น ${row.id[12]} อาจพิมพ์ผิดหลักใดหลักหนึ่ง ตรวจกับบัตรหรือเอกสารต้นฉบับ`,
       };
     case STATUS.DUPLICATE:
       return { label: `ซ้ำกับแถว ${row.duplicateOf + 1}`, detail: 'เลขนี้มีอยู่แล้วด้านบน' };

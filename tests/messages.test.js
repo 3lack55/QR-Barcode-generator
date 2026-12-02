@@ -16,10 +16,11 @@ describe('describeStatus', () => {
     expect(describeStatus({ status: 'format', id: '11017OO230708' }).detail).toContain('ไม่ใช่ตัวเลข');
   });
 
-  it('checksum: tells the expected last digit', () => {
+  it('checksum: says it fails the ID formula, with expected and actual 13th digit, and to check the source', () => {
     const d = describeStatus({ status: 'checksum', id: '1101700230705' });
-    expect(d.label).toBe('เลขตรวจสอบไม่ตรง');
-    expect(d.detail).toContain('8');
+    expect(d.label).toBe('ไม่ผ่านสูตรตรวจเลขบัตร');
+    expect(d.detail).toContain('หลักที่ 13 ควรเป็น 8 แต่เป็น 5');
+    expect(d.detail).toContain('ต้นฉบับ');
   });
 
   it('duplicate: points to the 1-based row of the first occurrence', () => {

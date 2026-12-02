@@ -38,6 +38,16 @@ describe('selectTargets', () => {
     expect(selectTargets(results, { skipProblems: true }).map((t) => t.index)).toEqual([0]);
   });
 
+  it('also takes checksum rows the user confirmed, while still skipping other problems', () => {
+    const confirmed = new Set(['1101700230705', '123']);
+    expect(selectTargets(results, { skipProblems: true, confirmed }).map((t) => t.index)).toEqual([0, 1]);
+  });
+
+  it('ignores confirmations for ids that are not checksum failures', () => {
+    const confirmed = new Set(['123', '1.1E+12', A]);
+    expect(selectTargets(results, { skipProblems: true, confirmed }).map((t) => t.index)).toEqual([0]);
+  });
+
   it('takes every row with an id when not skipping, but never scientific or empty', () => {
     expect(selectTargets(results, { skipProblems: false }).map((t) => t.index)).toEqual([0, 1, 2, 3]);
   });

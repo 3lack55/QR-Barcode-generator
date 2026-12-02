@@ -24,12 +24,14 @@ export function maskId(id) {
  * เลือกแถวที่จะสร้างรหัส
  * skipProblems = true → เฉพาะแถวที่ถูกต้อง
  * skipProblems = false → ทุกแถวที่มีเลข ยกเว้นแถวที่ Excel แปลงเป็น E+12 (ค่าเสียไปแล้ว)
+ * confirmed = เลขที่ไม่ผ่านสูตรตรวจ แต่ผู้ใช้ยืนยันว่าถูกตามต้นฉบับ → สร้างให้แม้ skipProblems = true
  */
-export function selectTargets(results, { skipProblems }) {
+export function selectTargets(results, { skipProblems, confirmed = new Set() }) {
   const out = [];
   results.forEach((r, index) => {
     if (r.status === STATUS.EMPTY || r.status === STATUS.SCIENTIFIC) return;
-    if (skipProblems && r.status !== STATUS.VALID) return;
+    const ok = r.status === STATUS.VALID || (r.status === STATUS.CHECKSUM && confirmed.has(r.id));
+    if (skipProblems && !ok) return;
     out.push({ index, id: r.id });
   });
   return out;

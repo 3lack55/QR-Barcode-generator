@@ -63,6 +63,7 @@ const state = {
   filter: 'all',
   results: [],
   undoText: null,
+  confirmed: new Set(), // เลขที่ไม่ผ่านสูตรตรวจ แต่ผู้ใช้ยืนยันว่าถูกตามต้นฉบับ
   codes: null, // Map<index, {qr?, barcode?}> หลังกดสร้าง
   codesFor: null, // การตั้งค่าที่ใช้สร้าง codes ชุดนี้
   job: null, // { cancelled } ระหว่างกำลังสร้าง
@@ -88,6 +89,7 @@ function readInput({ fresh = false } = {}) {
     state.idCol = guessIdColumn(state.table);
     state.hasHeader = hasHeaderRow(state.table, state.idCol);
   }
+  if (fresh) state.confirmed.clear(); // ข้อมูลชุดใหม่ ต้องยืนยันใหม่
   validate();
   renderOptions();
   render();
@@ -139,8 +141,12 @@ function settings() {
   };
 }
 
+function isConfirmed(r) {
+  return r.status === STATUS.CHECKSUM && state.confirmed.has(r.id);
+}
+
 function targets() {
-  return selectTargets(state.results, { skipProblems: settings().skipProblems });
+  return selectTargets(state.results, { skipProblems: settings().skipProblems, confirmed: state.confirmed });
 }
 
 function renderGenerate() {
@@ -151,7 +157,7 @@ function renderGenerate() {
   el.wrapShowText.classList.toggle('is-disabled', el.showText.disabled);
   el.wrapMask.classList.toggle('is-disabled', el.mask.disabled);
 
-  const problems = state.results.filter((r) => r.status !== STATUS.VALID).length;
+  const problems = state.results.filter((r) => r.status !== STATUS.VALID && !isConfirmed(r)).length;
   el.wrapSkip.hidden = problems === 0;
   el.skipText.textContent = `ข้ามรายการที่ต้องแก้ไข (${fmt(problems)} รายการ)`;
 
@@ -330,7 +336,11 @@ function rowHtml(r, index, source, extraCols) {
     <td class="ledger__stub">
       <span class="stub">
         <span class="mark mark--${r.status}">${ICONS[r.status]}</span>
-        <span class="stub__text"><b>${escapeHtml(d.label)}</b>${d.detail ? `<small>${escapeHtml(d.detail)}</small>` : ''}</span>
+        <span class="stub__text"><b>${escapeHtml(d.label)}</b>${d.detail ? `<small>${escapeHtml(d.detail)}</small>` : ''}${
+          r.status === STATUS.CHECKSUM
+            ? `<label class="confirm"><input type="checkbox" data-confirm="${index}"${isConfirmed(r) ? ' checked' : ''} /><span>ตรวจกับต้นฉบับแล้ว เลขนี้ถูกต้อง ให้สร้างรหัสจากเลขนี้</span></label>`
+            : ''
+        }</span>
       </span>
     </td>
   </tr>`;
@@ -386,7 +396,7 @@ function render() {
   const order = [STATUS.FORMAT, STATUS.CHECKSUM, STATUS.DUPLICATE, STATUS.SCIENTIFIC, STATUS.EMPTY];
   const names = {
     [STATUS.FORMAT]: 'รูปแบบผิด',
-    [STATUS.CHECKSUM]: 'เลขตรวจสอบไม่ตรง',
+    [STATUS.CHECKSUM]: 'ไม่ผ่านสูตรตรวจเลขบัตร',
     [STATUS.DUPLICATE]: 'ซ้ำ',
     [STATUS.SCIENTIFIC]: 'ถูก Excel แปลงเป็น E+12',
     [STATUS.EMPTY]: 'ไม่มีเลขบัตร',
@@ -543,6 +553,30 @@ el.cancel.addEventListener('click', () => {
 });
 
 // ดูรหัสขนาดจริง
+// ยืนยันใช้เลขที่ไม่ผ่านสูตรตรวจ: ถ้าสร้างรหัสแล้ว สร้าง/ลบเฉพาะแถวนั้น ไม่ต้องสร้างใหม่ทั้งหมด
+el.rows.addEventListener('change', async (e) => {
+  const box = e.target.closest('input[data-confirm]');
+  if (!box) return;
+  const index = Number(box.dataset.confirm);
+  const r = state.results[index];
+  if (box.checked) state.confirmed.add(r.id);
+  else state.confirmed.delete(r.id);
+
+  if (state.codes && state.codesFor.skipProblems) {
+    if (box.checked) {
+      const one = await generateAll([{ index, id: r.id }], state.codesFor, () => {});
+      if (!state.codes) return; // ข้อมูลเปลี่ยนระหว่างทาง
+      state.codes.set(index, one.get(index));
+    } else {
+      state.codes.delete(index);
+    }
+  }
+  const wrap = document.querySelector('.ledger-wrap');
+  const top = wrap.scrollTop;
+  render();
+  wrap.scrollTop = top;
+});
+
 el.rows.addEventListener('click', (e) => {
   const btn = e.target.closest('.codes');
   if (!btn) return;

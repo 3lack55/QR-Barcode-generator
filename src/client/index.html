@@ -8,11 +8,7 @@
   <body>
     <header class="masthead">
       <div class="masthead__inner">
-        <h1 class="masthead__title">สร้าง QR &amp; Barcode จากเลขบัตรประชาชน</h1>
-        <p class="masthead__privacy">
-          <span class="icon" data-icon="lock"></span>
-          ประมวลผลในเครื่องนี้เท่านั้น เลขบัตรไม่ถูกส่งออกไปที่ใด
-        </p>
+        <h1 class="masthead__title">สร้าง QR &amp; Barcode</h1>
       </div>
     </header>
 
@@ -105,7 +101,6 @@
           <div class="progress" id="progress" hidden>
             <div class="progress__bar"><span id="progress-fill"></span></div>
           </div>
-          <p class="generate__note" id="generate-note" role="status" aria-live="polite">วางข้อมูลก่อน แล้วปุ่มนี้จะใช้ได้</p>
         </section>
       </section>
 
@@ -117,7 +112,7 @@
           <ul class="empty__list">
             <li><span class="mark mark--valid"><span class="icon" data-icon="valid"></span></span>เลข 13 หลักที่ถูกต้อง พร้อมสร้างรหัส</li>
             <li><span class="mark mark--format"><span class="icon" data-icon="format"></span></span>รูปแบบผิด เช่น ขาดหลัก หรือมีตัวอักษร</li>
-            <li><span class="mark mark--checksum"><span class="icon" data-icon="checksum"></span></span>เลขตรวจสอบ (หลักที่ 13) ไม่ตรง แปลว่าอาจพิมพ์ผิด</li>
+            <li><span class="mark mark--checksum"><span class="icon" data-icon="checksum"></span></span>ไม่ผ่านสูตรตรวจเลขบัตร (หลักที่ 13) แปลว่าอาจพิมพ์ผิด ถ้าตรวจกับต้นฉบับแล้วถูก ยืนยันเพื่อสร้างรหัสได้</li>
             <li><span class="mark mark--duplicate"><span class="icon" data-icon="duplicate"></span></span>เลขซ้ำกับแถวก่อนหน้า</li>
           </ul>
           <button type="button" class="btn btn--outline" id="btn-sample-empty">ยังไม่มีข้อมูล? ลองใช้ข้อมูลตัวอย่าง</button>

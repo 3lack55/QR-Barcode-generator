@@ -13,7 +13,7 @@ describe('problemsTsv', () => {
     const lines = problemsTsv(results).split('\n');
     expect(lines[0]).toBe('แถว\tค่าที่วาง\tปัญหา\tวิธีแก้');
     expect(lines).toHaveLength(4);
-    expect(lines[1].split('\t').slice(0, 3)).toEqual(['2', "'1101700230705", 'เลขตรวจสอบไม่ตรง']);
+    expect(lines[1].split('\t').slice(0, 3)).toEqual(['2', "'1101700230705", 'ไม่ผ่านสูตรตรวจเลขบัตร']);
     expect(lines[3].split('\t')[2]).toBe('ซ้ำกับแถว 1');
   });
 
