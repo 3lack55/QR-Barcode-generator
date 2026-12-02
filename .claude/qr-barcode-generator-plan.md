@@ -35,7 +35,7 @@
 | QR Code | `qrcode` (npm) → `toDataURL()` |
 | Barcode | `JsBarcode` แบบ **Code 128** (ไม่ใช้ EAN-13 เพราะ checksum ไม่ตรงกับเลขบัตรฯ) |
 | Export Excel | `ExcelJS` (ฝังรูปได้) + `file-saver` |
-| ภาษา | TypeScript (แนะนำ) หรือ JavaScript |
+| ภาษา | JavaScript (เลือกแล้ว) |
 
 ## 3. โครงสร้างโปรเจกต์
 
@@ -106,42 +106,42 @@ function isValidThaiId(id) {
 ## 5. แผนงานแบ่งเฟส
 
 ### เฟส 0: Setup
-- [ ] สร้าง Apps Script project
-- [ ] `clasp login` / `clasp create`
-- [ ] ตั้ง Vite + `vite-plugin-singlefile`
-- [ ] ทดลอง push หน้า Hello World และ deploy เป็น Web App ได้
-- [ ] ทดสอบการดาวน์โหลดไฟล์จาก Web App บน Chrome / Edge / Safari
+- [x] สร้าง Apps Script project
+- [x] `clasp login` / `clasp create`
+- [x] ตั้ง Vite + `vite-plugin-singlefile`
+- [x] ทดลอง push หน้า Hello World และ deploy เป็น Web App ได้
+- [ ] ทดสอบการดาวน์โหลดไฟล์จาก Web App บน Chrome / Edge / Safari (ผู้ใช้ยืนยันว่าดาวน์โหลดได้แล้ว รอยืนยัน Safari ใน UAT)
 
 ### เฟส 1: Input & Validate
-- [ ] หน้า textarea สำหรับวางข้อมูล
-- [ ] Parser แยก tab / บรรทัด และเลือกคอลัมน์เลขบัตร
-- [ ] Validator (รูปแบบ, checksum, ค่าซ้ำ) พร้อม unit test
-- [ ] ตาราง preview พร้อมสถานะ
+- [x] หน้า textarea สำหรับวางข้อมูล
+- [x] Parser แยก tab / บรรทัด และเลือกคอลัมน์เลขบัตร
+- [x] Validator (รูปแบบ, checksum, ค่าซ้ำ) พร้อม unit test
+- [x] ตาราง preview พร้อมสถานะ
 
 ### เฟส 2: Generate
-- [ ] สร้าง QR / Barcode ด้วย canvas
-- [ ] แสดง preview ในตาราง
-- [ ] ตั้งค่าขนาด / ชนิดรหัส
+- [x] สร้าง QR / Barcode ด้วย canvas
+- [x] แสดง preview ในตาราง
+- [x] ตั้งค่าขนาด / ชนิดรหัส
 
 ### เฟส 3: Export
-- [ ] ExcelJS ฝังรูป QR และ Barcode
-- [ ] จัด layout แถว/คอลัมน์
-- [ ] ทดสอบเปิดไฟล์ใน Excel / Google Sheets / LibreOffice
+- [x] ExcelJS ฝังรูป QR และ Barcode
+- [x] จัด layout แถว/คอลัมน์
+- [ ] ทดสอบเปิดไฟล์ใน Excel / Google Sheets / LibreOffice (Excel ผ่านแล้ว: เลขเป็น Text, รูปครบ — Google Sheets/LibreOffice รอ UAT)
 - [ ] ทดสอบสแกนด้วยมือถือและเครื่องอ่าน barcode จริง
 
 ### เฟส 4: Performance & UX
-- [ ] Chunk processing + progress bar
-- [ ] ปุ่มล้างข้อมูล / นำเข้าใหม่
-- [ ] ข้อความ error ภาษาไทย
+- [x] Chunk processing + progress bar
+- [x] ปุ่มล้างข้อมูล / นำเข้าใหม่
+- [x] ข้อความ error ภาษาไทย
 
 ### เฟส 5: Security & Deploy
-- [ ] ตั้งสิทธิ์ Web App (Execute as: User accessing, Access: เฉพาะโดเมน)
-- [ ] ยืนยันว่าไม่มีการเก็บเลขบัตรฝั่ง server
+- [x] ตั้งสิทธิ์ Web App (ใช้ Execute as: USER_DEPLOYING, Access: ANYONE ต้อง login เพราะ deploy จาก Gmail ส่วนตัว — ดู README)
+- [x] ยืนยันว่าไม่มีการเก็บเลขบัตรฝั่ง server
 - [ ] Deploy เวอร์ชัน production
 
 ### เฟส 6: UAT & คู่มือ
-- [ ] ให้ผู้ใช้จริงทดสอบ
-- [ ] เขียนคู่มือการใช้งานสั้น ๆ
+- [ ] ให้ผู้ใช้จริงทดสอบ (เช็กลิสต์ใน docs/UAT.md)
+- [x] เขียนคู่มือการใช้งานสั้น ๆ
 - [ ] เก็บ feedback และปรับปรุง
 
 ## 6. ความเสี่ยงและข้อควรระวัง
@@ -154,8 +154,8 @@ function isValidThaiId(id) {
 
 ## 7. Definition of Done
 
-- [ ] วางข้อมูลจาก Excel ได้หลายร้อยแถวในครั้งเดียว
-- [ ] แจ้งเลขที่ผิดรูปแบบ, checksum ไม่ผ่าน หรือซ้ำได้ถูกต้อง
+- [x] วางข้อมูลจาก Excel ได้หลายร้อยแถวในครั้งเดียว (ทดสอบ 2,000 แถว)
+- [x] แจ้งเลขที่ผิดรูปแบบ, checksum ไม่ผ่าน หรือซ้ำได้ถูกต้อง
 - [ ] QR และ Barcode สแกนออกมาได้ตรงกับเลขบัตรทุกตัว (สุ่มตรวจด้วยเครื่องจริง)
-- [ ] ไฟล์ .xlsx เปิดใน Excel แล้วเห็นรูปครบ และเลขบัตรไม่กลายเป็น E+12
-- [ ] เลขบัตรไม่ถูกส่งออกไปนอก browser ของผู้ใช้
+- [x] ไฟล์ .xlsx เปิดใน Excel แล้วเห็นรูปครบ และเลขบัตรไม่กลายเป็น E+12
+- [x] เลขบัตรไม่ถูกส่งออกไปนอก browser ของผู้ใช้
