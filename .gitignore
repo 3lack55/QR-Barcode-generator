@@ -20,3 +20,8 @@ Thumbs.db
 # ไฟล์ทดสอบที่อาจมีเลขบัตรจริง
 *.xlsx
 test-data/
+
+*temp*
+# Impeccable: ภาพหน้าจอชั่วคราวจากการรีวิว
+.impeccable/review/
+.impeccable/mocks/
