@@ -56,6 +56,25 @@ export function parseTable(text) {
   return rows.map((r) => (r.length < width ? [...r, ...Array(width - r.length).fill('')] : r));
 }
 
+/**
+ * เลขแถวสำหรับแสดงข้างกล่องวางข้อมูล (หนึ่งค่าต่อหนึ่งบรรทัด) ให้ตรงกับเลข "แถว" ในตารางผลตรวจ:
+ * บรรทัดว่างและบรรทัดหัวตารางไม่มีเลข
+ */
+export function lineLabels(text, hasHeader) {
+  let n = 0;
+  let headerPending = hasHeader;
+  return String(text ?? '')
+    .split('\n')
+    .map((line) => {
+      if (!line.replace(/[\t\r ]/g, '')) return '';
+      if (headerPending) {
+        headerPending = false;
+        return '';
+      }
+      return String(++n);
+    });
+}
+
 /** เซลล์นี้ดูเหมือนเลขบัตร (13 หลัก หรือถูก Excel แปลงเป็น E+12) หรือไม่ */
 export function looksLikeId(cell) {
   const v = normalizeId(cell);

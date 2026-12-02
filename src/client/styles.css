@@ -162,21 +162,79 @@ textarea {
 
 /* ---------- ช่องวางข้อมูล ---------- */
 
+.paste-box {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  background: var(--sheet);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--r);
+  overflow: hidden;
+  transition: border-color 150ms ease-out;
+}
+
+.paste-box:hover {
+  border-color: #b9b9b3;
+}
+
+.paste-box:focus-within {
+  border-color: var(--accent);
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+/* เลขแถว: ฟอนต์และระยะบรรทัดเท่ากับกล่องข้อความ เพื่อให้ตรงกันทุกบรรทัด */
+.gutter {
+  /* contain: size = ไม่ให้เนื้อหายืดความสูงกล่อง ความสูงจึงตามช่องข้อความ แล้วเลื่อนตามกันได้ */
+  contain: size;
+  width: 3.6em;
+  padding: 14px 10px 48px 8px;
+  overflow: hidden;
+  background: #fafaf8;
+  border-right: 1px solid var(--rule);
+  color: var(--ink-3);
+  font-size: 0.9375rem;
+  line-height: 1.7;
+  text-align: right;
+  white-space: pre;
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+}
+
+.gutter .g--format {
+  color: var(--red);
+  font-weight: 600;
+}
+
+.gutter .g--checksum,
+.gutter .g--scientific {
+  color: var(--amber);
+  font-weight: 600;
+}
+
+.gutter .g--duplicate,
+.gutter .g--empty {
+  color: var(--ink);
+  font-weight: 600;
+}
+
 .paste {
   display: block;
   width: 100%;
   height: clamp(200px, calc(100vh - 560px), 440px);
-  padding: 14px 16px;
+  padding: 14px 16px 14px 12px;
   resize: vertical;
-  background: var(--sheet);
-  border: 1px solid var(--rule-strong);
-  border-radius: var(--r);
+  background: transparent;
+  border: 0;
+  border-radius: 0;
   font-size: 0.9375rem;
   line-height: 1.7;
   tab-size: 28;
   white-space: pre;
   caret-color: var(--accent);
-  transition: border-color 150ms ease-out;
+}
+
+.paste:focus-visible {
+  outline: none;
 }
 
 .paste.has-data {
@@ -186,16 +244,6 @@ textarea {
 .paste::placeholder {
   color: var(--ink-3);
   white-space: pre-wrap;
-}
-
-.paste:hover {
-  border-color: #b9b9b3;
-}
-
-.paste:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -1px;
-  border-color: var(--accent);
 }
 
 .paste-meta {
@@ -434,9 +482,10 @@ textarea {
 .progress__bar span {
   display: block;
   height: 100%;
-  width: 0;
   background: var(--accent);
-  transition: width 150ms ease-out;
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 150ms ease-out;
 }
 
 .generate__note {

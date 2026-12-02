@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseTable, guessIdColumn, hasHeaderRow } from '../src/client/parser.js';
+import { parseTable, guessIdColumn, hasHeaderRow, lineLabels } from '../src/client/parser.js';
 
 describe('parseTable', () => {
   it('splits Excel copy into rows by newline and columns by tab', () => {
@@ -99,5 +99,31 @@ describe('hasHeaderRow', () => {
 
   it('says no header for a single row', () => {
     expect(hasHeaderRow([['เลขบัตร']], 0)).toBe(false);
+  });
+});
+
+describe('lineLabels', () => {
+  it('numbers each pasted line the same way as the result table', () => {
+    expect(lineLabels('a\nb\nc', false)).toEqual(['1', '2', '3']);
+  });
+
+  it('leaves the header line unnumbered', () => {
+    expect(lineLabels('ชื่อ\na\nb', true)).toEqual(['', '1', '2']);
+  });
+
+  it('skips blank lines like the parser does', () => {
+    expect(lineLabels('a\n\n  \nb', false)).toEqual(['1', '', '', '2']);
+  });
+
+  it('counts the header as the first non-blank line', () => {
+    expect(lineLabels('\nชื่อ\na', true)).toEqual(['', '', '1']);
+  });
+
+  it('handles Windows line endings', () => {
+    expect(lineLabels('a\r\nb', false)).toEqual(['1', '2']);
+  });
+
+  it('returns one label for an empty box', () => {
+    expect(lineLabels('', false)).toEqual(['']);
   });
 });

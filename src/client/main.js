@@ -1,6 +1,6 @@
 import './fonts.css';
 import './styles.css';
-import { parseTable, guessIdColumn, hasHeaderRow } from './parser.js';
+import { parseTable, guessIdColumn, hasHeaderRow, lineLabels } from './parser.js';
 import { validateIds, STATUS } from './validator.js';
 import { describeStatus } from './messages.js';
 import { ICONS, hydrateIcons } from './icons.js';
@@ -17,6 +17,7 @@ const GROUPS = [1, 4, 5, 2, 1]; // รูปแบบเลขบัตร 1-234
 const $ = (id) => document.getElementById(id);
 const el = {
   paste: $('paste'),
+  gutter: $('gutter'),
   count: $('paste-count'),
   sample: $('btn-sample'),
   clear: $('btn-clear'),
@@ -90,6 +91,21 @@ function readInput({ fresh = false } = {}) {
   validate();
   renderOptions();
   render();
+  renderGutter();
+}
+
+// เลขแถวข้างกล่องวางข้อมูล: ตรงกับเลข "แถว" ในตาราง และมีสีตามสถานะของแถวนั้น
+function renderGutter() {
+  const labels = lineLabels(el.paste.value, state.hasHeader);
+  el.gutter.innerHTML = labels
+    .map((label) => {
+      if (!label) return '<span> </span>';
+      const status = state.results[Number(label) - 1]?.status;
+      const cls = status && status !== STATUS.VALID ? ` class="g--${status}"` : '';
+      return `<span${cls}>${label}</span>`;
+    })
+    .join('\n');
+  el.gutter.scrollTop = el.paste.scrollTop;
 }
 
 function dataRows() {
@@ -221,7 +237,7 @@ async function generate() {
   state.job = job;
   renderGenerate(); // รหัสชุดเดิม (ถ้ามี) ยังแสดงในตารางจนกว่าชุดใหม่จะเสร็จ
   el.generate.textContent = `กำลังสร้าง… 0 / ${fmt(list.length)}`;
-  el.progressFill.style.width = '0%';
+  el.progressFill.style.transform = 'scaleX(0)';
   el.note.textContent = '';
 
   // ให้ฟอนต์ตัวเลขใต้ Barcode โหลดเสร็จก่อนวาดลง canvas
@@ -229,7 +245,7 @@ async function generate() {
 
   const codes = await generateAll(list, s, (done, total) => {
     el.generate.textContent = `กำลังสร้าง… ${fmt(done)} / ${fmt(total)}`;
-    el.progressFill.style.width = `${(done / total) * 100}%`;
+    el.progressFill.style.transform = `scaleX(${done / total})`;
   }, job);
 
   if (state.job !== job) return; // ถูกยกเลิกหรือข้อมูลเปลี่ยนระหว่างทาง
@@ -417,6 +433,7 @@ let timer;
 el.paste.addEventListener('input', (e) => {
   clearTimeout(timer);
   state.undoText = null;
+  renderGutter(); // ให้เลขแถวตามบรรทัดทันทีขณะพิมพ์
   const fresh = e.inputType === 'insertFromPaste' || state.table.length === 0;
   // วางข้อมูล = ตรวจทันที, พิมพ์แก้ = รอให้หยุดพิมพ์ก่อน
   if (e.inputType === 'insertFromPaste') readInput({ fresh });
@@ -429,6 +446,7 @@ el.idColumn.addEventListener('change', () => {
   validate();
   renderOptions();
   render();
+  renderGutter();
 });
 
 el.hasHeader.addEventListener('change', () => {
@@ -436,6 +454,11 @@ el.hasHeader.addEventListener('change', () => {
   validate();
   renderOptions();
   render();
+  renderGutter();
+});
+
+el.paste.addEventListener('scroll', () => {
+  el.gutter.scrollTop = el.paste.scrollTop;
 });
 
 el.filters.forEach((b) =>
@@ -542,4 +565,5 @@ el.viewer.addEventListener('click', (e) => {
 // ---------- เริ่มต้น ----------
 hydrateIcons();
 render();
+renderGutter();
 el.paste.focus();

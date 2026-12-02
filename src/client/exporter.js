@@ -1,7 +1,6 @@
 // สร้างไฟล์ .xlsx ที่ฝังรูป QR และ Barcode (ทำงานใน browser)
 import ExcelJS from 'exceljs';
 import { STATUS } from './validator.js';
-import { describeStatus } from './messages.js';
 
 const PAD = 8; // ช่องว่างรอบรูปในเซลล์ (px)
 const PX_PER_CHAR = 7; // ความกว้างคอลัมน์ Excel 1 หน่วย ≈ 7px
@@ -15,20 +14,18 @@ export function exportFileName(d = new Date()) {
 
 /**
  * เตรียมแถวที่จะส่งออก
- * skipProblems = true → เฉพาะแถวที่สร้างรหัสแล้ว, false → ทุกแถวพร้อมสถานะ
+ * skipProblems = true → เฉพาะแถวที่สร้างรหัสแล้ว, false → ทุกแถว (แถวที่ไม่มีรหัสจะว่างในช่องรูป)
  */
 export function exportRows({ results, source, extraCols, codes, skipProblems, includeExtra }) {
   const rows = [];
   results.forEach((r, i) => {
     const c = codes.get(i);
     if (skipProblems && !c) return;
-    const d = describeStatus(r);
     rows.push({
       no: i + 1,
       id: r.status === STATUS.EMPTY ? '' : r.id,
       extras: includeExtra ? extraCols.map((col) => source[i][col] ?? '') : [],
       codes: c,
-      status: d.detail ? `${d.label}: ${d.detail}` : d.label,
     });
   });
   return rows;
@@ -49,7 +46,6 @@ export async function buildWorkbook(rows, { extraHeaders, hasQr, hasBarcode }, o
   const headers = ['ลำดับ', 'เลขบัตรประชาชน', ...extras];
   const qrCol = hasQr ? headers.push('QR Code') - 1 : -1;
   const bcCol = hasBarcode ? headers.push('Barcode') - 1 : -1;
-  headers.push('สถานะ');
 
   const header = ws.addRow(headers);
   header.font = { bold: true };
@@ -70,7 +66,6 @@ export async function buildWorkbook(rows, { extraHeaders, hasQr, hasBarcode }, o
   extras.forEach((_, k) => (ws.getColumn(3 + k).width = 18));
   if (qrCol >= 0) ws.getColumn(qrCol + 1).width = Math.ceil((qrW + PAD * 2) / PX_PER_CHAR);
   if (bcCol >= 0) ws.getColumn(bcCol + 1).width = Math.ceil((bcW + PAD * 2) / PX_PER_CHAR);
-  ws.getColumn(headers.length).width = 40;
 
   const images = new Map(); // data URL → image id (ไม่ฝังรูปซ้ำ)
   const imageId = (url) => {
@@ -87,7 +82,6 @@ export async function buildWorkbook(rows, { extraHeaders, hasQr, hasBarcode }, o
     const values = [r.no, r.id, ...r.extras];
     if (qrCol >= 0) values.push('');
     if (bcCol >= 0) values.push('');
-    values.push(r.status);
     const row = ws.addRow(values);
     row.alignment = { vertical: 'middle', wrapText: true };
     row.getCell(2).numFmt = '@';
@@ -98,10 +92,8 @@ export async function buildWorkbook(rows, { extraHeaders, hasQr, hasBarcode }, o
     if (qrCol >= 0 && r.codes?.qr) imgs.push([r.codes.qr, qrCol, qrW]);
     if (bcCol >= 0 && r.codes?.barcode) imgs.push([r.codes.barcode, bcCol, bcW]);
 
-    // ความสูงแถว: พอดีรูปที่สูงสุด หรือพอดีข้อความสถานะที่ตัดบรรทัด (~38 ตัวอักษร/บรรทัด)
-    const textLines = Math.max(1, Math.ceil(r.status.length / 38));
-    const textPx = textLines * 20 + PAD;
-    const rowPx = Math.max(textPx, ...imgs.map(([img]) => img.h + PAD * 2));
+    // ความสูงแถว: พอดีรูปที่สูงสุด (แถวที่ไม่มีรูปใช้ความสูงปกติ)
+    const rowPx = Math.max(28, ...imgs.map(([img]) => img.h + PAD * 2));
     row.height = Math.ceil(rowPx * PT_PER_PX);
     const exactRowPx = row.height / PT_PER_PX;
 

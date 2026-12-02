@@ -44,11 +44,10 @@ describe('exportRows', () => {
     expect(rows.map((r) => r.no)).toEqual([1, 3]);
   });
 
-  it('exports every row, with status text, when not skipping', () => {
+  it('exports every row when not skipping', () => {
     const rows = exportRows({ ...base, skipProblems: false, includeExtra: true });
     expect(rows.map((r) => r.no)).toEqual([1, 2, 3]);
     expect(rows[1].codes).toBeUndefined();
-    expect(rows[1].status).toContain('เลขตรวจสอบไม่ตรง');
   });
 
   it('carries the extra columns only when asked', () => {
@@ -67,9 +66,15 @@ describe('buildWorkbook', () => {
     return back.worksheets[0];
   }
 
+  it('has no status column', async () => {
+    const ws = await roundTrip();
+    expect(ws.getRow(1).values).not.toContain('สถานะ');
+    expect(ws.columnCount).toBe(6);
+  });
+
   it('writes the header row in order', async () => {
     const ws = await roundTrip();
-    expect(ws.getRow(1).values.slice(1)).toEqual(['ลำดับ', 'เลขบัตรประชาชน', 'ชื่อ', 'นามสกุล', 'QR Code', 'Barcode', 'สถานะ']);
+    expect(ws.getRow(1).values.slice(1)).toEqual(['ลำดับ', 'เลขบัตรประชาชน', 'ชื่อ', 'นามสกุล', 'QR Code', 'Barcode']);
   });
 
   it('stores the id as text so Excel never turns it into 1.10E+12', async () => {
@@ -106,14 +111,9 @@ describe('buildWorkbook', () => {
     }
   });
 
-  it('gives text-only rows enough height for wrapped status text', async () => {
-    const ws = await roundTrip();
-    expect(ws.getRow(3).height).toBeGreaterThanOrEqual(30); // checksum row: long status, 2+ lines
-  });
-
   it('leaves out the QR column when exporting barcodes only', async () => {
     const ws = await roundTrip({ hasQr: false });
-    expect(ws.getRow(1).values.slice(1)).toEqual(['ลำดับ', 'เลขบัตรประชาชน', 'ชื่อ', 'นามสกุล', 'Barcode', 'สถานะ']);
+    expect(ws.getRow(1).values.slice(1)).toEqual(['ลำดับ', 'เลขบัตรประชาชน', 'ชื่อ', 'นามสกุล', 'Barcode']);
     expect(ws.getImages()).toHaveLength(2);
   });
 

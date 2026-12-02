@@ -21,6 +21,8 @@
         <h2 class="step" id="step-paste"><span class="step__no">1</span>วางข้อมูลจาก Excel</h2>
 
         <label class="visually-hidden" for="paste">ข้อมูลที่วางจาก Excel</label>
+        <div class="paste-box">
+          <div class="gutter" id="gutter" aria-hidden="true"></div>
         <textarea
           id="paste"
           class="paste"
@@ -28,6 +30,7 @@
           autocomplete="off"
           placeholder="เลือกช่วงข้อมูลใน Excel กด Ctrl+C แล้วคลิกที่นี่ กด Ctrl+V&#10;&#10;วางได้ทั้งคอลัมน์เดียว หรือหลายคอลัมน์ (เช่น ชื่อ นามสกุล เลขบัตร) ระบบจะหาคอลัมน์เลขบัตรให้เอง"
         ></textarea>
+        </div>
 
         <div class="paste-meta">
           <span id="paste-count" class="paste-meta__count">ยังไม่มีข้อมูล</span>
