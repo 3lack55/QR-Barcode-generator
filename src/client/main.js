@@ -7,6 +7,8 @@ import { ICONS, hydrateIcons } from './icons.js';
 import { sampleText } from './sample.js';
 import { PRESETS, selectTargets, formatId } from './codes.js';
 import { generateAll } from './generator.js';
+import { exportRows, buildWorkbook, workbookBlob, exportFileName } from './exporter.js';
+import { saveAs } from 'file-saver';
 
 const MAX_ROWS = 2000;
 const GROUPS = [1, 4, 5, 2, 1]; // รูปแบบเลขบัตร 1-2345-67890-12-3
@@ -38,6 +40,11 @@ const el = {
   skip: $('skip'),
   skipText: $('skip-text'),
   generate: $('btn-generate'),
+  download: $('btn-download'),
+  downloadText: $('download-text'),
+  wrapIncludeExtra: $('wrap-include-extra'),
+  includeExtra: $('include-extra'),
+  includeExtraText: $('include-extra-text'),
   cancel: $('btn-cancel'),
   progress: $('progress'),
   progressFill: $('progress-fill'),
@@ -57,6 +64,7 @@ const state = {
   codes: null, // Map<index, {qr?, barcode?}> หลังกดสร้าง
   codesFor: null, // การตั้งค่าที่ใช้สร้าง codes ชุดนี้
   job: null, // { cancelled } ระหว่างกำลังสร้าง
+  exporting: false,
 };
 
 const fmt = (n) => n.toLocaleString('th-TH');
@@ -130,18 +138,71 @@ function renderGenerate() {
   el.wrapSkip.hidden = problems === 0;
   el.skipText.textContent = `ข้ามรายการที่ต้องแก้ไข (${fmt(problems)} รายการ)`;
 
+  const extraCols = extraColumns();
+  el.wrapIncludeExtra.hidden = extraCols.length === 0;
+  const names = state.hasHeader ? extraCols.map((c) => state.table[0][c]).filter(Boolean).join(' / ') : '';
+  el.includeExtraText.textContent = names
+    ? `ใส่คอลัมน์ ${names} ลงในไฟล์ Excel ด้วย`
+    : 'ใส่คอลัมน์อื่นที่วางมาลงในไฟล์ Excel ด้วย';
+
   const n = targets().length;
   const busy = Boolean(state.job);
+  const ready = Boolean(state.codes) && !busy;
+  el.generate.hidden = ready;
+  el.download.hidden = !ready;
   el.generate.disabled = busy || n === 0;
+  el.download.disabled = state.exporting;
   el.cancel.hidden = !busy;
   el.progress.hidden = !busy;
   if (busy) return;
 
-  el.generate.textContent = state.codes ? `สร้างใหม่ ${fmt(n)} รายการ` : `สร้างรหัส ${fmt(n)} รายการ`;
+  el.generate.textContent = `สร้างรหัส ${fmt(n)} รายการ`;
+  if (ready && !state.exporting) el.downloadText.textContent = `ดาวน์โหลด Excel (${fmt(exportCount())} แถว)`;
   if (!state.table.length) el.note.textContent = 'วางข้อมูลก่อน แล้วปุ่มนี้จะใช้ได้';
   else if (n === 0) el.note.textContent = 'ยังไม่มีเลขบัตรที่สร้างรหัสได้ แก้รายการที่ต้องแก้ไขก่อน';
-  else if (state.codes) el.note.textContent = `สร้างแล้ว ${fmt(state.codes.size)} รายการ คลิกที่รหัสในตารางเพื่อดูขนาดจริง`;
-  else el.note.textContent = '';
+  else if (state.codes && !state.exporting) el.note.textContent = `สร้างแล้ว ${fmt(state.codes.size)} รายการ คลิกที่รหัสในตารางเพื่อดูขนาดจริง`;
+  else if (!state.codes) el.note.textContent = '';
+}
+
+function extraColumns() {
+  return (state.table[0] || []).map((_, c) => c).filter((c) => c !== state.idCol);
+}
+
+function exportCount() {
+  return state.codesFor.skipProblems ? state.codes.size : state.results.length;
+}
+
+async function download() {
+  if (!state.codes || state.exporting) return;
+  state.exporting = true;
+  renderGenerate();
+  el.downloadText.textContent = 'กำลังสร้างไฟล์ Excel…';
+  el.note.textContent = 'ถ้าข้อมูลหลักพันแถว อาจใช้เวลาสักครู่';
+  await new Promise((r) => setTimeout(r, 30)); // ให้ข้อความขึ้นก่อนเริ่มงานหนัก
+  try {
+    const s = state.codesFor;
+    const extraCols = extraColumns();
+    const rows = exportRows({
+      results: state.results,
+      source: dataRows(),
+      extraCols,
+      codes: state.codes,
+      skipProblems: s.skipProblems,
+      includeExtra: el.includeExtra.checked,
+    });
+    const extraHeaders = extraCols.map((c, k) => (state.hasHeader && state.table[0][c]) || `คอลัมน์ ${colLetter(c)}` || `ข้อมูล ${k + 1}`);
+    const wb = await buildWorkbook(rows, { extraHeaders, hasQr: s.type !== 'barcode', hasBarcode: s.type !== 'qr' });
+    const blob = await workbookBlob(wb);
+    const name = exportFileName();
+    saveAs(blob, name);
+    state.exporting = false;
+    renderGenerate();
+    el.note.textContent = `ดาวน์โหลดแล้ว: ${name} (${fmt(rows.length)} แถว) ถ้าไม่เห็นไฟล์ ให้ดูในโฟลเดอร์ Downloads`;
+  } catch (err) {
+    state.exporting = false;
+    renderGenerate();
+    el.note.textContent = `สร้างไฟล์ไม่สำเร็จ: ${err.message} ลองกดดาวน์โหลดอีกครั้ง`;
+  }
 }
 
 async function generate() {
@@ -327,7 +388,7 @@ function render() {
   if (state.codes) {
     el.rows.querySelectorAll('.codes').forEach((btn) => {
       const c = state.codes.get(Number(btn.dataset.index));
-      btn.querySelectorAll('img').forEach((img) => (img.src = c[img.dataset.kind]));
+      btn.querySelectorAll('img').forEach((img) => (img.src = c[img.dataset.kind].url));
     });
   }
   applyFilter();
@@ -413,6 +474,8 @@ el.skip.addEventListener('change', () => {
 });
 
 el.generate.addEventListener('click', generate);
+el.download.addEventListener('click', download);
+el.includeExtra.addEventListener('change', renderGenerate);
 
 el.cancel.addEventListener('click', () => {
   if (state.job) state.job.cancelled = true;
@@ -427,8 +490,8 @@ el.rows.addEventListener('click', (e) => {
   const r = state.results[index];
   el.viewerTitle.textContent = `แถว ${index + 1}: ${r.id.length === 13 ? formatId(r.id) : r.id}`;
   el.viewerBody.innerHTML = [
-    c.qr ? `<figure><img src="${c.qr}" alt="QR Code ของแถว ${index + 1}" /><figcaption>QR Code</figcaption></figure>` : '',
-    c.barcode ? `<figure><img src="${c.barcode}" alt="Barcode ของแถว ${index + 1}" /><figcaption>Barcode (Code 128)</figcaption></figure>` : '',
+    c.qr ? `<figure><img src="${c.qr.url}" width="${c.qr.w}" height="${c.qr.h}" alt="QR Code ของแถว ${index + 1}" /><figcaption>QR Code</figcaption></figure>` : '',
+    c.barcode ? `<figure><img src="${c.barcode.url}" width="${c.barcode.w}" height="${c.barcode.h}" alt="Barcode ของแถว ${index + 1}" /><figcaption>Barcode (Code 128)</figcaption></figure>` : '',
   ].join('');
   el.viewer.showModal();
 });

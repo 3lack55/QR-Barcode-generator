@@ -29,17 +29,18 @@ export function qrImage(id, preset) {
   return { width, modulesWithMargin, data };
 }
 
+/** @returns {{url:string,w:number,h:number}} */
 export function makeQr(id, preset, canvas = document.createElement('canvas')) {
   const img = qrImage(id, preset);
   canvas.width = canvas.height = img.width;
   canvas.getContext('2d').putImageData(new ImageData(img.data, img.width, img.width), 0, 0);
-  return canvas.toDataURL('image/png');
+  return { url: canvas.toDataURL('image/png'), w: img.width, h: img.width };
 }
 
-/** Barcode Code 128 วาดลง canvas แล้วแปลงเป็น PNG */
+/** Barcode Code 128 วาดลง canvas แล้วแปลงเป็น PNG  @returns {{url:string,w:number,h:number}} */
 export function makeBarcode(id, preset, textOpts, canvas = document.createElement('canvas')) {
   JsBarcode(canvas, id, barcodeOptions(id, preset, textOpts));
-  return canvas.toDataURL('image/png');
+  return { url: canvas.toDataURL('image/png'), w: canvas.width, h: canvas.height };
 }
 
 /**
@@ -48,7 +49,7 @@ export function makeBarcode(id, preset, textOpts, canvas = document.createElemen
  * @param {{preset, type:'both'|'qr'|'barcode', showText:boolean, mask:boolean}} settings
  * @param {(done:number,total:number)=>void} onProgress
  * @param {{cancelled:boolean}} signal
- * @returns {Promise<Map<number,{qr?:string,barcode?:string}>>}
+ * @returns {Promise<Map<number,{qr?:{url,w,h},barcode?:{url,w,h}}>>}
  */
 export async function generateAll(targets, settings, onProgress, signal = { cancelled: false }) {
   const out = new Map();

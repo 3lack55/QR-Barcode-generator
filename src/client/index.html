@@ -87,8 +87,16 @@
             </label>
           </div>
 
+          <label class="check" id="wrap-include-extra" hidden>
+            <input type="checkbox" id="include-extra" checked />
+            <span id="include-extra-text">ใส่คอลัมน์อื่นลงในไฟล์ Excel ด้วย</span>
+          </label>
+
           <div class="generate__action">
             <button type="button" class="btn btn--primary" id="btn-generate" disabled>สร้างรหัส</button>
+            <button type="button" class="btn btn--primary" id="btn-download" hidden>
+              <span class="icon" data-icon="download"></span><span id="download-text">ดาวน์โหลด Excel</span>
+            </button>
             <button type="button" class="btn btn--quiet" id="btn-cancel" hidden>ยกเลิก</button>
           </div>
           <div class="progress" id="progress" hidden>
