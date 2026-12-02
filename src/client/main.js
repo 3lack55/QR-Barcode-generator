@@ -4,7 +4,6 @@ import { parseTable, guessIdColumn, hasHeaderRow } from './parser.js';
 import { validateIds, STATUS } from './validator.js';
 import { describeStatus } from './messages.js';
 import { ICONS, hydrateIcons } from './icons.js';
-import { guillocheSvg } from './guilloche.js';
 import { sampleText } from './sample.js';
 
 const MAX_ROWS = 2000;
@@ -97,17 +96,30 @@ function renderOptions() {
 
 function serialHtml(r) {
   if (r.status === STATUS.EMPTY) return '<span class="serial serial--none">ว่าง</span>';
-  if (!/^\d{13}$/.test(r.id)) return `<span class="serial serial--raw">${escapeHtml(r.raw)}</span>`;
+  if (r.status === STATUS.SCIENTIFIC) return `<span class="serial serial--raw">${escapeHtml(r.raw)}</span>`;
+
+  // เลขบัตรทุกแบบ (รวมที่ผิดรูปแบบ) แสดงในช่อง 1-4-5-2-1:
+  // หลักที่ขาด = ช่องว่างเส้นประ, ตัวอักษรที่ไม่ใช่เลขหรือหลักที่เกิน = ช่องที่ถูกทำเครื่องหมาย
+  const chars = [...r.id];
+  const slots = Math.max(13, chars.length);
+  const cell = (i) => {
+    const ch = chars[i];
+    if (ch === undefined) return '<span class="cell cell--missing"></span>';
+    let cls = 'cell';
+    if (r.status === STATUS.CHECKSUM && i === 12) cls += ' cell--check';
+    else if (!/\d/.test(ch) || i >= 13) cls += ' cell--bad';
+    return `<span class="${cls}">${escapeHtml(ch)}</span>`;
+  };
+  const groups = [];
   let i = 0;
-  const groups = GROUPS.map((len) => {
+  for (const len of GROUPS) {
     const cells = [];
-    for (let k = 0; k < len; k++, i++) {
-      const bad = r.status === STATUS.CHECKSUM && i === 12;
-      cells.push(`<span class="cell${bad ? ' cell--bad' : ''}">${r.id[i]}</span>`);
-    }
-    return `<span class="group">${cells.join('')}</span>`;
-  });
-  return `<span class="serial" aria-label="${r.id}">${groups.join('')}</span>`;
+    for (let k = 0; k < len; k++, i++) cells.push(cell(i));
+    groups.push(cells);
+  }
+  if (slots > 13) groups.push(Array.from({ length: slots - 13 }, (_, k) => cell(13 + k)));
+  const html = groups.map((c) => `<span class="group">${c.join('')}</span>`).join('');
+  return `<span class="serial" aria-label="${escapeHtml(r.raw)}">${html}</span>`;
 }
 
 function rowHtml(r, index, source, extraCols) {
@@ -244,12 +256,14 @@ el.filters.forEach((b) =>
   }),
 );
 
-el.sample.addEventListener('click', () => {
+function loadSample() {
   el.paste.value = sampleText();
   state.undoText = null;
   state.filter = 'all';
   readInput({ fresh: true });
-});
+}
+el.sample.addEventListener('click', loadSample);
+$('btn-sample-empty').addEventListener('click', loadSample);
 
 el.clear.addEventListener('click', () => {
   if (state.undoText !== null && !el.paste.value) {
@@ -266,7 +280,6 @@ el.clear.addEventListener('click', () => {
 });
 
 // ---------- เริ่มต้น ----------
-$('guilloche').innerHTML = guillocheSvg();
 hydrateIcons();
 render();
 el.paste.focus();

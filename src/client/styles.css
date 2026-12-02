@@ -1,30 +1,25 @@
-/* โลกของงานพิมพ์มีค่า: กระดาษม่วงอ่อน หมึกคราม ตัวเลขเลขชุดในช่อง ต้นขั้วรอยปรุ */
+/* เรียบง่าย สงบ: พื้นขาวนวล ตัวอักษรเกือบดำ สีใช้เฉพาะสถานะและการเลือก */
 :root {
-  --paper: #f6f3fb;
-  --paper-deep: #ece5f7;
+  --bg: #f7f7f5;
   --sheet: #ffffff;
-  --ink: #2b2f6b;
-  --ink-2: #5a5f8f;
-  --lilac: #c9b8e6;
-  --rule: #e2daf0;
-  --rule-strong: #c8bbe2;
+  --ink: #1f2328;
+  --ink-2: #5c6370;
+  --ink-3: #6e7581;
+  --rule: #e6e6e2;
+  --rule-strong: #d4d4cf;
+  --hover: #f1f1ee;
+  --accent: #2b4c7e;
 
-  --green: #0f7a5a;
-  --green-tint: #e6f4ee;
-  --red: #b3261e;
-  --red-tint: #fbeceb;
-  --amber: #f2b33d;
-  --amber-ink: #7a4b00;
-  --amber-tint: #fdf4e1;
-  --dup: #5b4bb7;
-  --dup-tint: #efecfa;
-  --muted: #8a8db0;
+  --green: #2f7d4f;
+  --red: #b42318;
+  --amber: #9a6700;
+  --amber-bg: #fdf8ec;
+  --amber-line: #efdfb6;
 
   --font-ui: 'Anuphan', 'Leelawadee UI', 'Noto Sans Thai', system-ui, sans-serif;
-  --font-serial: 'Chakra Petch', 'Anuphan', system-ui, sans-serif;
+  --font-num: 'Chakra Petch', 'Anuphan', system-ui, sans-serif;
 
-  --r: 4px;
-  --gap: 24px;
+  --r: 6px;
 }
 
 *,
@@ -40,7 +35,7 @@ html {
 
 body {
   margin: 0;
-  background: var(--paper);
+  background: var(--bg);
   color: var(--ink);
   font-family: var(--font-ui);
   font-size: 16px;
@@ -50,12 +45,11 @@ body {
 }
 
 ::selection {
-  background: var(--lilac);
-  color: var(--ink);
+  background: #d9e2f0;
 }
 
 :focus-visible {
-  outline: 2px solid var(--ink);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
@@ -92,65 +86,51 @@ textarea {
   height: 100%;
 }
 
-/* ---------- หัวหน้า: แถบลายกิโยเช่ ---------- */
+/* ---------- หัวหน้า ---------- */
 .masthead {
-  position: relative;
-  overflow: hidden;
-  background: var(--paper-deep);
-  border-bottom: 1px solid var(--rule-strong);
-}
-
-.masthead__pattern {
-  position: absolute;
-  inset: 0;
-  color: var(--lilac);
-  opacity: 0.85;
-  pointer-events: none;
+  background: var(--sheet);
+  border-bottom: 1px solid var(--rule);
 }
 
 .masthead__inner {
-  position: relative;
-  max-width: 1440px;
+  max-width: 1360px;
   margin: 0 auto;
-  padding: 22px 32px;
+  padding: 18px 32px;
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: baseline;
   justify-content: space-between;
-  gap: 8px 24px;
+  gap: 4px 24px;
 }
 
 .masthead__title {
   margin: 0;
   font-size: 1.375rem;
   font-weight: 600;
-  line-height: 1.3;
-  padding: 4px 12px 4px 0;
-  background: linear-gradient(90deg, var(--paper-deep) 85%, transparent);
+  line-height: 1.35;
 }
 
 .masthead__privacy {
   margin: 0;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 6px 12px;
+  gap: 6px;
   font-size: 0.875rem;
-  font-weight: 500;
+  color: var(--ink-2);
+}
+
+.masthead__privacy .icon {
   color: var(--green);
-  background: var(--sheet);
-  border: 1px solid var(--rule-strong);
-  border-radius: var(--r);
 }
 
 /* ---------- พื้นที่ทำงาน ---------- */
 .workspace {
-  max-width: 1440px;
+  max-width: 1360px;
   margin: 0 auto;
-  padding: 28px 32px 40px;
+  padding: 28px 32px 48px;
   display: grid;
   grid-template-columns: minmax(320px, 2fr) minmax(0, 3fr);
-  gap: 36px;
+  gap: 40px;
   align-items: start;
 }
 
@@ -159,7 +139,7 @@ textarea {
 }
 
 .step {
-  margin: 0 0 14px;
+  margin: 0 0 12px;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -171,14 +151,13 @@ textarea {
 .step__no {
   display: inline-grid;
   place-items: center;
-  width: 26px;
-  height: 30px;
-  font-family: var(--font-serial);
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: #fff;
+  font-size: 0.8125rem;
   font-weight: 600;
-  font-size: 1.0625rem;
-  background: var(--sheet);
-  border: 1px solid var(--rule-strong);
-  border-radius: 3px;
 }
 
 /* ---------- ช่องวางข้อมูล ---------- */
@@ -190,33 +169,33 @@ textarea {
 .paste {
   display: block;
   width: 100%;
-  height: clamp(240px, calc(100vh - 470px), 560px);
+  height: clamp(240px, calc(100vh - 440px), 560px);
   padding: 14px 16px;
   resize: vertical;
   background: var(--sheet);
   border: 1px solid var(--rule-strong);
   border-radius: var(--r);
-  font-family: var(--font-ui);
   font-size: 0.9375rem;
   line-height: 1.7;
-  tab-size: 16;
+  tab-size: 28;
   white-space: pre;
-  caret-color: var(--ink);
+  caret-color: var(--accent);
+  transition: border-color 150ms ease-out;
 }
 
 .paste::placeholder {
-  color: var(--ink-2);
+  color: var(--ink-3);
   white-space: pre-wrap;
 }
 
 .paste:hover {
-  border-color: var(--ink-2);
+  border-color: #b9b9b3;
 }
 
 .paste:focus-visible {
-  outline: 2px solid var(--ink);
-  outline-offset: 0;
-  border-color: var(--ink);
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+  border-color: var(--accent);
 }
 
 .paste-meta {
@@ -253,24 +232,32 @@ textarea {
   transition: background-color 150ms ease-out, border-color 150ms ease-out;
 }
 
-.btn--quiet {
-  color: var(--ink);
-}
-
 .btn--quiet:hover {
-  background: var(--paper-deep);
-  border-color: var(--rule-strong);
+  background: var(--hover);
 }
 
 .btn--quiet:active {
   background: var(--rule);
 }
 
+.btn--outline {
+  margin-top: 20px;
+  background: var(--sheet);
+  border-color: var(--rule-strong);
+  font-size: 0.9375rem;
+  padding: 8px 16px;
+}
+
+.btn--outline:hover {
+  background: var(--hover);
+  border-color: #b9b9b3;
+}
+
 .options {
-  margin: 18px 0 0;
+  margin: 20px 0 0;
   padding: 16px 0 0;
   border: 0;
-  border-top: 1px solid var(--rule-strong);
+  border-top: 1px solid var(--rule);
   display: grid;
   gap: 12px;
 }
@@ -289,7 +276,7 @@ textarea {
   min-height: 40px;
   padding: 6px 36px 6px 12px;
   background: var(--sheet)
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%232b2f6b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E")
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235c6370' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E")
     no-repeat right 10px center / 16px;
   border: 1px solid var(--rule-strong);
   border-radius: var(--r);
@@ -298,7 +285,7 @@ textarea {
 }
 
 .field select:hover {
-  border-color: var(--ink-2);
+  border-color: #b9b9b3;
 }
 
 .check {
@@ -313,68 +300,55 @@ textarea {
   width: 18px;
   height: 18px;
   margin: 0;
-  accent-color: var(--ink);
+  accent-color: var(--accent);
   cursor: pointer;
 }
 
-/* ---------- เครื่องหมายสถานะ (รูปทรงต่างกัน ไม่ใช่แค่สี) ---------- */
+/* ---------- เครื่องหมายสถานะ: ไอคอนเส้น สีตามสถานะ (รูปทรงต่างกันทุกสถานะ) ---------- */
 .mark {
   display: inline-grid;
   place-items: center;
   flex: none;
-  width: 22px;
-  height: 22px;
-  border-radius: 3px;
-  font-size: 14px;
+  width: 20px;
+  height: 20px;
 }
 
 .mark svg {
-  width: 15px;
-  height: 15px;
+  width: 18px;
+  height: 18px;
 }
 
 .mark--valid {
-  background: var(--green);
-  color: #fff;
+  color: var(--green);
 }
 
 .mark--format {
-  background: var(--red);
-  color: #fff;
+  color: var(--red);
 }
 
 .mark--checksum,
 .mark--scientific {
-  background: var(--amber);
-  color: #3d2600;
+  color: var(--amber);
 }
 
 .mark--duplicate {
-  background: var(--dup-tint);
-  color: var(--dup);
-}
-
-.mark--duplicate svg {
-  width: 17px;
-  height: 17px;
+  color: var(--ink-2);
 }
 
 .mark--empty {
-  background: var(--paper-deep);
-  color: var(--muted);
+  color: var(--ink-3);
 }
 
 /* ---------- สถานะว่าง ---------- */
 .empty {
-  padding: 28px 28px 30px;
+  padding: 28px;
   background: var(--sheet);
-  border: 1px dashed var(--rule-strong);
+  border: 1px solid var(--rule);
   border-radius: var(--r);
 }
 
 .empty__lead {
-  margin: 0 0 18px;
-  font-size: 1rem;
+  margin: 0 0 16px;
   font-weight: 500;
 }
 
@@ -383,7 +357,7 @@ textarea {
   padding: 0;
   list-style: none;
   display: grid;
-  gap: 12px;
+  gap: 10px;
   font-size: 0.9375rem;
   color: var(--ink-2);
 }
@@ -391,18 +365,18 @@ textarea {
 .empty__list li {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
 }
 
 /* ---------- แจ้งเตือน ---------- */
 .alert {
   display: grid;
   grid-template-columns: auto 1fr;
-  gap: 12px;
-  margin-bottom: 12px;
+  gap: 10px;
+  margin-bottom: 14px;
   padding: 12px 16px;
-  background: var(--amber-tint);
-  border: 1px solid #ebcf8f;
+  background: var(--amber-bg);
+  border: 1px solid var(--amber-line);
   border-radius: var(--r);
 }
 
@@ -413,74 +387,54 @@ textarea {
 .alert p {
   margin: 2px 0 0;
   font-size: 0.875rem;
-  color: var(--amber-ink);
+  color: var(--ink-2);
   max-width: 72ch;
 }
 
 /* ---------- ตัวกรอง ---------- */
 .filters {
   display: inline-flex;
-  border: 1px solid var(--rule-strong);
-  border-radius: var(--r);
-  background: var(--sheet);
-  overflow: hidden;
+  gap: 4px;
+  padding: 3px;
+  background: #ececea;
+  border-radius: 8px;
 }
 
 .filter {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  min-height: 38px;
-  padding: 6px 16px;
+  min-height: 34px;
+  padding: 4px 14px;
   border: 0;
+  border-radius: 6px;
   background: none;
+  color: var(--ink-2);
   cursor: pointer;
   font-size: 0.9375rem;
   font-weight: 500;
   transition: background-color 150ms ease-out, color 150ms ease-out;
 }
 
-.filter + .filter {
-  border-left: 1px solid var(--rule-strong);
-}
-
 .filter b {
-  font-family: var(--font-serial);
   font-weight: 600;
 }
 
 .filter:hover {
-  background: var(--paper-deep);
+  color: var(--ink);
 }
 
 .filter[aria-pressed='true'] {
-  background: var(--ink);
-  color: #fff;
-}
-
-.filter--valid b {
-  color: var(--green);
-}
-
-.filter--problem b {
-  color: var(--red);
-}
-
-.filter[aria-pressed='true'] b {
-  color: inherit;
-}
-
-.filter:focus-visible {
-  outline-offset: -3px;
-  outline-color: var(--ink);
-  box-shadow: inset 0 0 0 3px #fff;
+  background: var(--sheet);
+  color: var(--ink);
+  box-shadow: 0 1px 2px rgb(31 35 40 / 0.12);
 }
 
 .breakdown {
   margin: 10px 0 14px;
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 18px;
+  gap: 4px 18px;
   font-size: 0.875rem;
   color: var(--ink-2);
   min-height: 22px;
@@ -489,15 +443,15 @@ textarea {
 .tally {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
 }
 
-/* ---------- ตาราง: แถวเลขชุด + ต้นขั้วรอยปรุ ---------- */
+/* ---------- ตาราง ---------- */
 .ledger-wrap {
-  max-height: max(360px, calc(100vh - 290px));
+  max-height: max(360px, calc(100vh - 280px));
   overflow: auto;
   background: var(--sheet);
-  border: 1px solid var(--rule-strong);
+  border: 1px solid var(--rule);
   border-radius: var(--r);
 }
 
@@ -512,17 +466,19 @@ textarea {
   position: sticky;
   top: 0;
   z-index: 1;
-  padding: 10px 14px;
+  padding: 10px 16px;
   text-align: left;
-  font-weight: 600;
-  background: var(--paper-deep);
-  border-bottom: 1px solid var(--rule-strong);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--ink-2);
+  background: var(--sheet);
+  border-bottom: 1px solid var(--rule);
   white-space: nowrap;
 }
 
 .ledger td {
-  padding: 10px 14px;
-  vertical-align: middle;
+  padding: 11px 16px;
+  vertical-align: top;
   border-bottom: 1px solid var(--rule);
 }
 
@@ -530,12 +486,14 @@ textarea {
   border-bottom: 0;
 }
 
+.ledger tbody tr:hover td {
+  background: #fafaf8;
+}
+
 .ledger__no {
   width: 1%;
   text-align: right !important;
-  color: var(--ink-2);
-  font-family: var(--font-serial);
-  font-weight: 500;
+  color: var(--ink-3);
 }
 
 .ledger__serial {
@@ -547,38 +505,19 @@ textarea {
   overflow-wrap: anywhere;
 }
 
-/* รอยปรุ: เส้นประคั่นต้นขั้วสถานะออกจากตัวแถว */
 .ledger__stub {
-  width: 34%;
+  width: 36%;
   min-width: 220px;
-  border-left: 1px dashed var(--rule-strong);
-}
-
-.row--problem .ledger__stub {
-  background: var(--red-tint);
-}
-
-.row--checksum .ledger__stub,
-.row--scientific .ledger__stub {
-  background: var(--amber-tint);
-}
-
-.row--duplicate .ledger__stub {
-  background: var(--dup-tint);
-}
-
-.row--empty .ledger__stub {
-  background: var(--paper);
 }
 
 .stub {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
+  gap: 8px;
 }
 
 .stub .mark {
-  margin-top: 1px;
+  margin-top: 2px;
 }
 
 .stub__text {
@@ -586,11 +525,7 @@ textarea {
 }
 
 .stub__text b {
-  font-weight: 600;
-}
-
-.row--valid .stub__text b {
-  color: var(--green);
+  font-weight: 500;
 }
 
 .row--format .stub__text b {
@@ -599,11 +534,7 @@ textarea {
 
 .row--checksum .stub__text b,
 .row--scientific .stub__text b {
-  color: var(--amber-ink);
-}
-
-.row--duplicate .stub__text b {
-  color: var(--dup);
+  color: var(--amber);
 }
 
 .stub__text small {
@@ -611,57 +542,56 @@ textarea {
   color: var(--ink-2);
 }
 
-/* เลขชุด 13 หลักในช่อง 1-4-5-2-1 */
+/* เลขบัตร: ตัวเลขเว้นช่องตามกลุ่ม 1-4-5-2-1 ทำเครื่องหมายเฉพาะหลักที่มีปัญหา */
 .serial {
   display: inline-flex;
-  gap: 6px;
-  font-family: var(--font-serial);
-  font-size: 1.0625rem;
-  font-weight: 600;
-  line-height: 1;
+  gap: 0.55em;
+  font-family: var(--font-num);
+  font-size: 1rem;
+  font-weight: 500;
+  letter-spacing: 0.06em;
 }
 
 .group {
   display: inline-flex;
-  background: var(--sheet);
-  border: 1px solid var(--rule-strong);
-  border-radius: 3px;
 }
 
-.cell {
-  display: inline-grid;
-  place-items: center;
-  width: 19px;
-  height: 28px;
-}
-
-.cell + .cell {
-  border-left: 1px solid var(--rule);
+.cell--check {
+  color: var(--amber);
+  font-weight: 600;
+  text-decoration: underline 2px;
+  text-underline-offset: 4px;
 }
 
 .cell--bad {
-  background: var(--red);
-  color: #fff;
+  color: var(--red);
+  font-weight: 600;
+  text-decoration: underline 2px;
+  text-underline-offset: 4px;
+}
+
+.cell--missing {
+  display: inline-block;
+  width: 0.62em;
+  margin-right: 0.06em;
+  border-bottom: 2px solid var(--red);
+  transform: translateY(-4px);
 }
 
 .row--duplicate .serial {
-  color: var(--ink-2);
+  color: var(--ink-3);
 }
 
 .serial--raw {
-  font-weight: 500;
-  color: var(--red);
-  text-decoration: underline wavy var(--red);
-  text-underline-offset: 5px;
-  text-decoration-thickness: 1px;
+  color: var(--amber);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
 .serial--none {
   font-family: var(--font-ui);
-  font-weight: 400;
-  color: var(--muted);
+  letter-spacing: 0;
+  color: var(--ink-3);
 }
 
 /* ตัวกรอง: ซ่อนแถวด้วย CSS เพื่อไม่ต้องวาดตารางใหม่ */
@@ -686,7 +616,7 @@ tbody[data-filter='problem'] tr.row--valid {
   }
 
   .masthead__inner {
-    padding: 18px 16px;
+    padding: 16px;
   }
 
   .pane--input {
@@ -709,10 +639,6 @@ tbody[data-filter='problem'] tr.row--valid {
 
   .ledger__stub {
     min-width: 160px;
-  }
-
-  .cell {
-    width: 16px;
   }
 }
 
