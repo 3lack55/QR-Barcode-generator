@@ -122,10 +122,15 @@
 
         <div id="result" hidden>
           <div id="alerts"></div>
+          <div class="toolbar">
           <div class="filters" role="group" aria-label="กรองรายการ">
             <button type="button" class="filter" data-filter="all" aria-pressed="true">ทั้งหมด <b id="count-all">0</b></button>
             <button type="button" class="filter filter--valid" data-filter="valid" aria-pressed="false">ถูกต้อง <b id="count-valid">0</b></button>
             <button type="button" class="filter filter--problem" data-filter="problem" aria-pressed="false">ต้องแก้ไข <b id="count-problem">0</b></button>
+          </div>
+          <button type="button" class="btn btn--quiet" id="btn-copy-problems" hidden>
+            <span class="icon" data-icon="copy"></span><span id="copy-problems-text">คัดลอกรายการที่ต้องแก้ไข</span>
+          </button>
           </div>
           <p id="breakdown" class="breakdown"></p>
 

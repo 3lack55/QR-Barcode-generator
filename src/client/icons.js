@@ -11,6 +11,7 @@ export const ICONS = {
   scientific: wrap('<path d="M12 4l9 16H3z"/><path d="M12 10v4.5M12 17.2v.1" stroke-width="2.25"/>'),
   duplicate: wrap('<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3" stroke-dasharray="3.2 2.4"/><path d="M18 3.5v3.8h-3.8" stroke-width="2"/>'),
   empty: wrap('<rect x="4.5" y="4.5" width="15" height="15" rx="1.5" stroke-dasharray="2.5 2.5"/>'),
+  copy: wrap('<rect x="8.5" y="8.5" width="11" height="11" rx="1.5"/><path d="M15.5 5.5V5A1.5 1.5 0 0 0 14 3.5H5A1.5 1.5 0 0 0 3.5 5v9A1.5 1.5 0 0 0 5 15.5h.5"/>'),
   download: wrap('<path d="M12 4v11M7 10.5l5 5 5-5M5 19.5h14"/>'),
   info: wrap('<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.8v.1" stroke-width="2.25"/>'),
 };

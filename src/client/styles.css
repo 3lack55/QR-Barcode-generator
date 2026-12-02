@@ -534,6 +534,14 @@ textarea {
 }
 
 /* ---------- ตัวกรอง ---------- */
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 .filters {
   display: inline-flex;
   gap: 4px;

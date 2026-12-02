@@ -9,6 +9,7 @@ import { PRESETS, selectTargets, formatId } from './codes.js';
 import { generateAll } from './generator.js';
 import { exportRows, buildWorkbook, workbookBlob, exportFileName } from './exporter.js';
 import { saveAs } from 'file-saver';
+import { problemsTsv } from './report.js';
 
 const MAX_ROWS = 2000;
 const GROUPS = [1, 4, 5, 2, 1]; // รูปแบบเลขบัตร 1-2345-67890-12-3
@@ -191,7 +192,13 @@ async function download() {
       includeExtra: el.includeExtra.checked,
     });
     const extraHeaders = extraCols.map((c, k) => (state.hasHeader && state.table[0][c]) || `คอลัมน์ ${colLetter(c)}` || `ข้อมูล ${k + 1}`);
-    const wb = await buildWorkbook(rows, { extraHeaders, hasQr: s.type !== 'barcode', hasBarcode: s.type !== 'qr' });
+    const wb = await buildWorkbook(
+      rows,
+      { extraHeaders, hasQr: s.type !== 'barcode', hasBarcode: s.type !== 'qr' },
+      (done, total) => (el.downloadText.textContent = `กำลังสร้างไฟล์ Excel… ${Math.round((done / total) * 80)}%`),
+    );
+    el.downloadText.textContent = 'กำลังบีบอัดไฟล์… 90%';
+    await new Promise((r) => setTimeout(r, 30));
     const blob = await workbookBlob(wb);
     const name = exportFileName();
     saveAs(blob, name);
@@ -358,6 +365,7 @@ function render() {
   $('count-all').textContent = fmt(state.results.length);
   $('count-valid').textContent = fmt(valid);
   $('count-problem').textContent = fmt(problem);
+  $('btn-copy-problems').hidden = problem === 0;
 
   const order = [STATUS.FORMAT, STATUS.CHECKSUM, STATUS.DUPLICATE, STATUS.SCIENTIFIC, STATUS.EMPTY];
   const names = {
@@ -471,6 +479,36 @@ document.querySelectorAll('input[name="type"], input[name="size"], #show-text, #
 el.skip.addEventListener('change', () => {
   if (state.codes) generate();
   else renderGenerate();
+});
+
+// คัดลอกรายการที่ต้องแก้ไข (วางใน Excel ได้เป็นตาราง)
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    // iframe ของ Apps Script อาจไม่อนุญาต Clipboard API → ใช้วิธีเดิม
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand('copy');
+    ta.remove();
+    return ok;
+  }
+}
+
+let copyTimer;
+$('btn-copy-problems').addEventListener('click', async () => {
+  const n = state.results.filter((r) => r.status !== STATUS.VALID).length;
+  const ok = await copyText(problemsTsv(state.results));
+  const label = $('copy-problems-text');
+  label.textContent = ok ? `คัดลอกแล้ว ${fmt(n)} รายการ นำไปวางใน Excel ได้เลย` : 'คัดลอกไม่สำเร็จ ลองอีกครั้ง';
+  clearTimeout(copyTimer);
+  copyTimer = setTimeout(() => (label.textContent = 'คัดลอกรายการที่ต้องแก้ไข'), 3000);
 });
 
 el.generate.addEventListener('click', generate);

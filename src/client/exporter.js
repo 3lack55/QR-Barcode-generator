@@ -37,8 +37,9 @@ export function exportRows({ results, source, extraCols, codes, skipProblems, in
 /**
  * @param rows ผลจาก exportRows
  * @param {{extraHeaders:string[], hasQr:boolean, hasBarcode:boolean}} opts
+ * @param {(done:number,total:number)=>void} [onProgress] เรียกทุก ~100 แถว และคืนเวลาให้หน้าจอ
  */
-export async function buildWorkbook(rows, { extraHeaders, hasQr, hasBarcode }) {
+export async function buildWorkbook(rows, { extraHeaders, hasQr, hasBarcode }, onProgress) {
   const wb = new ExcelJS.Workbook();
   wb.creator = 'QR & Barcode Generator';
   wb.created = new Date();
@@ -77,7 +78,12 @@ export async function buildWorkbook(rows, { extraHeaders, hasQr, hasBarcode }) {
     return images.get(url);
   };
 
-  rows.forEach((r, k) => {
+  for (let k = 0; k < rows.length; k++) {
+    const r = rows[k];
+    if (onProgress && k % 100 === 0) {
+      onProgress(k, rows.length);
+      await new Promise((res) => setTimeout(res, 0));
+    }
     const values = [r.no, r.id, ...r.extras];
     if (qrCol >= 0) values.push('');
     if (bcCol >= 0) values.push('');
@@ -108,7 +114,7 @@ export async function buildWorkbook(rows, { extraHeaders, hasQr, hasBarcode }) {
         editAs: 'oneCell',
       });
     }
-  });
+  }
 
   return wb;
 }
