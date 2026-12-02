@@ -1,6 +1,6 @@
 // ตัวช่วยเรียก clasp สำหรับ npm scripts
 //   npm run push                         → build แล้ว clasp push
-//   npm run deploy:init                  → สร้าง deployment ใหม่ แล้วเก็บ ID ไว้ใน .deployment.json
+//   npm run deploy:init                  → สร้าง deployment ใหม่ แล้วเก็บ deploymentId ไว้ใน .clasp.json
 //   npm run deploy -- "ข้อความ deploy"    → อัปเดต deployment เดิม (URL ของ Web App ไม่เปลี่ยน)
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CLASP_BIN = path.join(ROOT, 'node_modules/@google/clasp/build/src/index.js');
-const DEPLOY_FILE = '.deployment.json';
+const CLASP_FILE = path.join(ROOT, '.clasp.json'); // เก็บ deploymentId ไว้คู่กับ scriptId
 
 // เรียก clasp ผ่าน node โดยตรง (ไม่ผ่าน shell) เพื่อให้ข้อความภาษาไทย/เครื่องหมายคำพูดส่งไปครบ
 function clasp(args, { capture = false } = {}) {
@@ -28,9 +28,22 @@ function clasp(args, { capture = false } = {}) {
   return `${res.stdout || ''}\n${res.stderr || ''}`;
 }
 
+function readClaspConfig() {
+  if (!existsSync(CLASP_FILE)) {
+    console.error('✖ ไม่พบ .clasp.json');
+    process.exit(1);
+  }
+  return JSON.parse(readFileSync(CLASP_FILE, 'utf8'));
+}
+
 function readDeploymentId() {
-  if (!existsSync(DEPLOY_FILE)) return null;
-  return JSON.parse(readFileSync(DEPLOY_FILE, 'utf8')).deploymentId || null;
+  return readClaspConfig().deploymentId || null;
+}
+
+function saveDeploymentId(deploymentId) {
+  const config = readClaspConfig();
+  config.deploymentId = deploymentId;
+  writeFileSync(CLASP_FILE, JSON.stringify(config, null, 2) + '\n');
 }
 
 function stamp() {
@@ -50,7 +63,7 @@ switch (cmd) {
     const existing = readDeploymentId();
     if (existing) {
       console.log(`มี deployment อยู่แล้ว: ${existing}`);
-      console.log(`ถ้าต้องการสร้างใหม่จริง ๆ ให้ลบไฟล์ ${DEPLOY_FILE} แล้วรันอีกครั้ง`);
+      console.log('ถ้าต้องการสร้างใหม่จริง ๆ ให้ลบ "deploymentId" ออกจาก .clasp.json แล้วรันอีกครั้ง');
       break;
     }
     const out = clasp(['deploy', '-d', `initial deployment ${stamp()}`], { capture: true });
@@ -60,8 +73,8 @@ switch (cmd) {
       process.exit(1);
     }
     const deploymentId = ids[ids.length - 1];
-    writeFileSync(DEPLOY_FILE, JSON.stringify({ deploymentId, createdAt: stamp() }, null, 2) + '\n');
-    console.log(`\n✔ เก็บ deployment ID ไว้ใน ${DEPLOY_FILE} แล้ว`);
+    saveDeploymentId(deploymentId);
+    console.log('\n✔ เก็บ deploymentId ไว้ใน .clasp.json แล้ว');
     console.log(`  URL: https://script.google.com/macros/s/${deploymentId}/exec`);
     break;
   }
@@ -74,7 +87,7 @@ switch (cmd) {
     }
     const id = readDeploymentId();
     if (!id) {
-      console.error(`✖ ยังไม่มี ${DEPLOY_FILE} — รัน npm run deploy:init ก่อน`);
+      console.error('✖ ยังไม่มี "deploymentId" ใน .clasp.json — รัน npm run deploy:init ก่อน');
       process.exit(1);
     }
     clasp(['deploy', '-i', id, '-d', message]);
