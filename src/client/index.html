@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>สร้าง QR &amp; Barcode จากเลขบัตรประชาชน</title>
+    <title>QR &amp; Barcode Generator</title>
   </head>
   <body>
     <header class="masthead">
@@ -31,7 +31,7 @@
         <div class="paste-meta">
           <span id="paste-count" class="paste-meta__count">ยังไม่มีข้อมูล</span>
           <div class="paste-meta__actions">
-            <button type="button" class="btn btn--quiet" id="btn-sample">ลองใช้ข้อมูลตัวอย่าง</button>
+            <button type="button" class="btn btn--quiet" id="btn-sample" data-dev-only>ลองใช้ข้อมูลตัวอย่าง</button>
             <button type="button" class="btn btn--quiet" id="btn-clear" hidden>
               <span class="icon" data-icon="trash"></span>ล้างข้อมูล
             </button>
@@ -116,7 +116,7 @@
             <li><span class="mark mark--checksum"><span class="icon" data-icon="checksum"></span></span>ไม่ผ่านสูตรตรวจเลขบัตร (หลักที่ 13) แปลว่าอาจพิมพ์ผิด ถ้าตรวจกับต้นฉบับแล้วถูก ยืนยันเพื่อสร้างรหัสได้</li>
             <li><span class="mark mark--duplicate"><span class="icon" data-icon="duplicate"></span></span>เลขซ้ำกับแถวก่อนหน้า</li>
           </ul>
-          <button type="button" class="btn btn--outline" id="btn-sample-empty">ยังไม่มีข้อมูล? ลองใช้ข้อมูลตัวอย่าง</button>
+          <button type="button" class="btn btn--outline" id="btn-sample-empty" data-dev-only>ยังไม่มีข้อมูล? ลองใช้ข้อมูลตัวอย่าง</button>
         </div>
 
         <div id="result" hidden>

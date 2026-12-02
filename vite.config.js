@@ -1,10 +1,11 @@
 import { defineConfig } from 'vite';
 import { viteSingleFile } from 'vite-plugin-singlefile';
 import { cspPlugin } from './scripts/csp-plugin.js';
+import { stripDevOnlyPlugin } from './scripts/strip-dev-only.js';
 
 export default defineConfig({
   root: 'src/client',
-  plugins: [cspPlugin(), viteSingleFile()],
+  plugins: [stripDevOnlyPlugin(), cspPlugin(), viteSingleFile()],
   build: {
     outDir: '../../dist',
     emptyOutDir: true,

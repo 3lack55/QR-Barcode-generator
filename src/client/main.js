@@ -4,7 +4,6 @@ import { parseTable, guessIdColumn, hasHeaderRow, lineLabels } from './parser.js
 import { validateIds, STATUS } from './validator.js';
 import { describeStatus } from './messages.js';
 import { ICONS, hydrateIcons } from './icons.js';
-import { sampleText } from './sample.js';
 import { PRESETS, selectTargets, formatId } from './codes.js';
 import { generateAll } from './generator.js';
 import { exportRows, buildWorkbook, workbookBlob, exportFileName } from './exporter.js';
@@ -19,7 +18,6 @@ const el = {
   paste: $('paste'),
   gutter: $('gutter'),
   count: $('paste-count'),
-  sample: $('btn-sample'),
   clear: $('btn-clear'),
   options: $('options'),
   fieldColumn: $('field-column'),
@@ -479,14 +477,19 @@ el.filters.forEach((b) =>
   }),
 );
 
-function loadSample() {
-  el.paste.value = sampleText();
-  state.undoText = null;
-  state.filter = 'all';
-  readInput({ fresh: true });
+// ข้อมูลจำลอง: มีเฉพาะตอน npm run dev (ตอน build ปุ่มถูกลบออกจาก HTML และโค้ดนี้ถูกตัดทิ้ง)
+if (import.meta.env.DEV) {
+  import('./sample.js').then(({ sampleText }) => {
+    const loadSample = () => {
+      el.paste.value = sampleText();
+      state.undoText = null;
+      state.filter = 'all';
+      readInput({ fresh: true });
+    };
+    document.getElementById('btn-sample')?.addEventListener('click', loadSample);
+    document.getElementById('btn-sample-empty')?.addEventListener('click', loadSample);
+  });
 }
-el.sample.addEventListener('click', loadSample);
-$('btn-sample-empty').addEventListener('click', loadSample);
 
 el.clear.addEventListener('click', () => {
   if (state.undoText !== null && !el.paste.value) {
