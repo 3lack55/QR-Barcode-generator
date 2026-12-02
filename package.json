@@ -1,0 +1,28 @@
+{
+  "name": "qr-barcode-generator",
+  "version": "0.1.0",
+  "private": true,
+  "description": "สร้าง QR Code และ Barcode จากเลขบัตรประชาชน แล้วส่งออกเป็น Excel (ทำงานใน browser ทั้งหมด)",
+  "type": "module",
+  "scripts": {
+    "dev": "node node_modules/vite/bin/vite.js",
+    "build": "node node_modules/vite/bin/vite.js build && node scripts/copy-server.js",
+    "test": "node node_modules/vitest/vitest.mjs run",
+    "test:watch": "node node_modules/vitest/vitest.mjs",
+    "push": "npm run build && node scripts/clasp.js push",
+    "deploy:init": "node scripts/clasp.js deploy:init",
+    "deploy": "node scripts/clasp.js deploy"
+  },
+  "dependencies": {
+    "exceljs": "^4.4.0",
+    "file-saver": "^2.0.5",
+    "jsbarcode": "^3.12.3",
+    "qrcode": "^1.5.4"
+  },
+  "devDependencies": {
+    "@google/clasp": "^3.4.1",
+    "vite": "^8.4.0",
+    "vite-plugin-singlefile": "^2.3.4",
+    "vitest": "^5.1.2"
+  }
+}

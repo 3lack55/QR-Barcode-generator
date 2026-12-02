@@ -1,0 +1,22 @@
+# dependencies
+node_modules/
+
+# build output (สร้างใหม่ได้ด้วย npm run build)
+dist/
+
+# clasp credentials (ห้าม commit เด็ดขาด)
+.clasprc.json
+.clasp.json
+
+# local env / OS / editor
+.env
+.env.*
+*.log
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+
+# ไฟล์ทดสอบที่อาจมีเลขบัตรจริง
+*.xlsx
+test-data/

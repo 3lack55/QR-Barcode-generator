@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="th">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>สร้าง QR &amp; Barcode — ทดสอบระบบ</title>
+    <style>
+      body { font-family: system-ui, "Noto Sans Thai", sans-serif; max-width: 40rem; margin: 3rem auto; padding: 0 1rem; line-height: 1.6; }
+      button { font: inherit; padding: .6rem 1rem; cursor: pointer; }
+      #log { white-space: pre-wrap; background: #f4f4f4; padding: 1rem; border-radius: 6px; }
+      .row { display: flex; gap: 1rem; align-items: center; margin: 1rem 0; }
+    </style>
+  </head>
+  <body>
+    <h1>ทดสอบระบบ (เฟส 0)</h1>
+    <p>หน้านี้ใช้ตรวจว่า deploy ได้ สร้างรหัสได้ และดาวน์โหลดไฟล์จาก Web App ได้ ก่อนเริ่มทำหน้าจริง</p>
+    <div class="row"><img id="qr" alt="QR ทดสอบ" /><svg id="bc"></svg></div>
+    <button id="dl" type="button">ดาวน์โหลดไฟล์ Excel ทดสอบ</button>
+    <p id="log" role="status" aria-live="polite"></p>
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>
