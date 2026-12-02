@@ -50,7 +50,8 @@ const el = {
   cancel: $('btn-cancel'),
   progress: $('progress'),
   progressFill: $('progress-fill'),
-  note: $('generate-note'),
+  // ข้อความใต้ปุ่มเป็นตัวเลือก: ถ้าลบออกจาก HTML ให้เขียนลง element ลอยแทน หน้าเว็บจะไม่พัง
+  note: $('generate-note') || document.createElement('p'),
   viewer: $('viewer'),
   viewerTitle: $('viewer-title'),
   viewerBody: $('viewer-body'),
