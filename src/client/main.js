@@ -102,7 +102,9 @@ const el = {
   splitIncrease: $('split-increase'),
   wrapSplitCount: $('wrap-split-count'),
   splitCountHint: $('split-count-hint'),
+  settingsSave: $('settings-done'),
   generationDialog: $('generation-dialog'),
+  generationTitle: $('generation-title'),
   generationMessage: $('generation-message'),
   generationBatch: $('generation-batch'),
   generationError: $('generation-error'),
@@ -395,6 +397,7 @@ function targets() {
 }
 
 function renderGenerate() {
+  el.settingsSave.disabled = inputLoading || Boolean(state.job || state.exportWorker) || el.importBtn.disabled;
   if (inputLoading || inputFailed) {
     el.mapActions.hidden = true;
     el.topbarAction.hidden = false;
@@ -624,7 +627,7 @@ function cancelGeneration() {
   el.generationMessage.textContent = 'กำลังยกเลิก…';
 }
 
-async function generate(trigger = document.activeElement) {
+async function generate(trigger = document.activeElement, { fromSettings = false } = {}) {
   if (state.job || state.exportWorker || el.importBtn.disabled) return;
   if (inputTimer !== null) readInput();
   if (inputLoading || inputFailed) return;
@@ -657,7 +660,7 @@ async function generate(trigger = document.activeElement) {
   }
 
   el.generationError.hidden = true;
-  if (!pending.length) {
+  if (!pending.length && !fromSettings) {
     state.codes = codes;
     state.codesFor = s;
     render();
@@ -668,9 +671,15 @@ async function generate(trigger = document.activeElement) {
   const job = { cancelled: false };
   const cancelled = new Promise((resolve) => { job.releaseFontWait = resolve; });
   state.job = job;
-  el.generationMessage.textContent = 'รอให้สร้างรหัสเสร็จ หรือกดยกเลิก';
+  el.generationTitle.textContent = fromSettings ? 'กำลังอัปเดตรหัส' : 'กำลังสร้างรหัส';
+  el.generationMessage.textContent = fromSettings
+    ? 'กำลังใช้การตั้งค่าใหม่กับข้อมูลชุดนี้'
+    : 'รอให้สร้างรหัสเสร็จ หรือกดยกเลิก';
   el.cancel.removeAttribute('aria-disabled');
-  updateGenerationProgress(0, pending.length, 1, Math.ceil(pending.length / GENERATION_CHUNK_SIZE));
+  const cachedCount = list.length - pending.length;
+  const progressTotal = fromSettings ? list.length : pending.length;
+  const chunks = Math.max(1, Math.ceil(pending.length / GENERATION_CHUNK_SIZE));
+  updateGenerationProgress(pending.length && fromSettings ? cachedCount : 0, progressTotal, 1, chunks);
   el.note.textContent = '';
 
   let failed = false;
@@ -684,31 +693,37 @@ async function generate(trigger = document.activeElement) {
       ? document.fonts.load(`500 ${s.preset.fontSize}px "Chakra Petch"`).catch(() => {})
       : Promise.resolve();
     await Promise.race([cancelled, Promise.all([painted, fontReady])]);
+    if (!job.cancelled && pending.length) {
+      const progress = fromSettings
+        ? (done, _total, chunk, count) => updateGenerationProgress(cachedCount + done, progressTotal, chunk, count)
+        : updateGenerationProgress;
+      await generateAll(pending, s, progress, job, { chunkSize: GENERATION_CHUNK_SIZE, out: codes });
+    }
     if (!job.cancelled) {
-      await generateAll(pending, s, updateGenerationProgress, job, { chunkSize: GENERATION_CHUNK_SIZE, out: codes });
+      if (!pending.length) updateGenerationProgress(list.length, list.length, 1, 1);
+      for (const t of pending) {
+        const entry = codes.get(t.index);
+        if (entry.qr) qr.set(t.value, entry.qr);
+        if (entry.barcode) barcode.set(t.value, entry.barcode);
+      }
+      state.imageCache = { size: s.size, showText: s.showText, mask: s.mask, qr, barcode };
+      state.codes = codes;
+      state.codesFor = s;
     }
   } catch {
     failed = true;
   } finally {
     state.job = null;
-    el.generationDialog.close();
-  }
-
-  if (!failed && !job.cancelled) {
-    for (const t of pending) {
-      const entry = codes.get(t.index);
-      if (entry.qr) qr.set(t.value, entry.qr);
-      if (entry.barcode) barcode.set(t.value, entry.barcode);
-    }
-    state.imageCache = { size: s.size, showText: s.showText, mask: s.mask, qr, barcode };
-    state.codes = codes;
-    state.codesFor = s;
-    render();
-  } else {
-    render();
-    if (failed && !job.cancelled) {
-      el.generationError.hidden = false;
-      el.generationError.textContent = 'สร้างรหัสไม่สำเร็จ ลองกดสร้างรหัสอีกครั้ง';
+    try {
+      render();
+      if (failed && !job.cancelled) {
+        el.generationError.hidden = false;
+        el.generationError.textContent = fromSettings
+          ? 'บันทึกการตั้งค่าแล้ว แต่อัปเดตรหัสไม่สำเร็จ ลองกดสร้างรหัสอีกครั้ง'
+          : 'สร้างรหัสไม่สำเร็จ ลองกดสร้างรหัสอีกครั้ง';
+      }
+    } finally {
+      el.generationDialog.close();
     }
   }
   const nextFocus = trigger === el.generate && state.codes ? el.download : trigger;
@@ -1471,7 +1486,7 @@ async function closeSettings() {
 }
 
 async function confirmSettings() {
-  if (settingsDrawer.inert) return;
+  if (settingsDrawer.inert || el.settingsSave.disabled) return;
   const next = readSettingsValues();
   const previous = appliedSettings;
   const codesChanged = next.type !== previous.type || next.size !== previous.size || next.skip !== previous.skip ||
@@ -1479,20 +1494,15 @@ async function confirmSettings() {
   await closeSettings();
   appliedSettings = next;
   saveSettings();
-  if (!codesChanged) return;
-
-  state.codes = null;
-  state.codesFor = null;
-  if (state.imageCache && !state.exportWorker && !el.importBtn.disabled) {
-    generate(settingsBtn);
-  } else {
-    render();
-  }
+  if (codesChanged) invalidateCodes();
+  if (inputTimer !== null) readInput();
+  if (state.results.length && !state.codes) await generate(settingsBtn, { fromSettings: true });
+  else render();
 }
 
 settingsBtn.addEventListener('click', openSettings);
 $('settings-close').addEventListener('click', closeSettings);
-$('settings-done').addEventListener('click', confirmSettings);
+el.settingsSave.addEventListener('click', confirmSettings);
 settingsBackdrop.addEventListener('click', closeSettings);
 document.addEventListener('keydown', (e) => {
   if (settingsDrawer.inert || el.generationDialog.open) return;
@@ -1501,7 +1511,7 @@ document.addEventListener('keydown', (e) => {
     closeSettings();
   } else if (e.key === 'Tab') {
     const first = $('settings-close');
-    const last = $('settings-done');
+    const last = el.settingsSave.disabled ? $('btn-reset-settings') : el.settingsSave;
     if (document.activeElement === (e.shiftKey ? first : last)) {
       e.preventDefault();
       (e.shiftKey ? last : first).focus();
