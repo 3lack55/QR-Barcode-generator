@@ -48,6 +48,7 @@ describe('server code (Code.js)', () => {
     const page = {
       setTitle() { return this; },
       addMetaTag() { return this; },
+      setFaviconUrl(url) { this.favicon = url; return this; },
       setXFrameOptionsMode() { return this; },
       getContent: () => html,
       setContent: (value) => { html = value; },
@@ -58,6 +59,7 @@ describe('server code (Code.js)', () => {
       ScriptApp: { getService: () => ({ getUrl: () => deployment }) },
     });
     expect(app).toBe(page);
+    expect(page.favicon).toBe('https://raw.githubusercontent.com/3lack55/QR-Barcode-generator/main/assets/favicon.png');
     expect(html).toContain(`<html lang="th" data-app-url="${deployment}">`);
   });
 });

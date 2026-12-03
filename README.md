@@ -40,6 +40,8 @@ npm run deploy:init                       # ครั้งแรกครั้
 
 ชื่อบนแท็บ browser แก้ที่ `<title>` ใน `src/client/index.html` ที่เดียว ตอน build จะคัดลอกไปใส่ `.setTitle()` ใน `dist/Code.js` ให้เอง (Apps Script ใช้ชื่อจาก server ไม่ใช่จาก `<title>`)
 
+ไอคอนบนแท็บ (favicon) คือ `assets/favicon.png` ที่ `Code.js` ชี้ไปที่ลิงก์ raw ของ GitHub (Apps Script รับเฉพาะลิงก์รูปจากอินเทอร์เน็ต) ถ้าจะเปลี่ยนรูป แก้ `assets/favicon.svg` แล้วรัน `node scripts/make-favicon.mjs "<path ของ chrome.exe>"` จากนั้น push ขึ้น GitHub ก่อน deploy
+
 URL ของ Web App: `https://script.google.com/macros/s/<deploymentId>/exec`
 
 ### สิทธิ์การเข้าใช้ (`src/server/appsscript.json`)
