@@ -112,9 +112,10 @@ describe('buildWorkbook', () => {
     const ws = await roundTrip();
     const rowPx = ws.getRow(2).height / 0.75;
     for (const img of ws.getImages().filter((i) => Math.floor(i.range.tl.nativeRow) === 1)) {
-      const h = img.range.ext.height;
-      const topPx = (img.range.tl.row - 1) * rowPx;
-      expect(Math.abs(topPx - (rowPx - h) / 2)).toBeLessThan(3);
+      const { tl, br } = img.range;
+      const topPx = tl.nativeRowOff / 9525;
+      const heightPx = (br.nativeRowOff - tl.nativeRowOff) / 9525;
+      expect(topPx).toBeCloseTo((rowPx - heightPx) / 2, 3);
     }
   });
 
@@ -129,22 +130,31 @@ describe('buildWorkbook', () => {
     expect(ws.views[0]).toMatchObject({ state: 'frozen', ySplit: 1 });
   });
 
-  it('writes the actual QR and Barcode dimensions into the exported picture transforms', async () => {
-    const rows = exportRows({ results, source, extraCols: [], codes, skipProblems: true, includeExtra: false });
-    const wb = await buildWorkbook(rows, { extraHeaders: [], hasQr: true, hasBarcode: true });
+  it('writes both cell anchors and absolute picture positions and dimensions', async () => {
+    const rows = exportRows({ results, source, extraCols: [0, 1], codes, skipProblems: true, includeExtra: true });
+    const wb = await buildWorkbook(rows, { extraHeaders: ['ชื่อ', 'นามสกุล'], hasQr: true, hasBarcode: true });
     const file = await workbookBlob(wb);
     expect(file.type).toBe('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     const zip = await JSZip.loadAsync(await file.arrayBuffer());
     const drawing = await zip.file('xl/drawings/drawing1.xml').async('string');
-    const anchors = [...drawing.matchAll(/<xdr:oneCellAnchor>(.*?)<\/xdr:oneCellAnchor>/g)];
+    const anchors = [...drawing.matchAll(/<xdr:twoCellAnchor editAs="oneCell">(.*?)<\/xdr:twoCellAnchor>/g)];
     expect(anchors).toHaveLength(4);
     for (const [index, [, anchor]] of anchors.entries()) {
-      const img = index % 2 === 0 ? QR : BC;
-      const size = `cx="${img.w * 9525}" cy="${img.h * 9525}"`;
-      expect(anchor).toContain(`<xdr:ext ${size}/>`);
-      expect(anchor).toContain(`<a:ext ${size}/></a:xfrm>`);
+      const isQr = index % 2 === 0;
+      const row = Math.floor(index / 2) + 1;
+      const col = isQr ? 4 : 5;
+      const img = isQr ? QR : BC;
+      const colOff = Math.round((isQr ? 9 : 10.5) * 9525);
+      const rowOff = isQr ? 79375 : 365125;
+      const x = (isQr ? 434 : 602) * 9525 + colOff;
+      const y = (22 + (row - 1) * 125) * 12700 + rowOff;
+      const width = img.w * 9525;
+      const height = img.h * 9525;
+      expect(anchor).toContain(`<xdr:from><xdr:col>${col}</xdr:col><xdr:colOff>${colOff}</xdr:colOff><xdr:row>${row}</xdr:row><xdr:rowOff>${rowOff}</xdr:rowOff></xdr:from>`);
+      expect(anchor).toContain(`<xdr:to><xdr:col>${col}</xdr:col><xdr:colOff>${colOff + width}</xdr:colOff><xdr:row>${row}</xdr:row><xdr:rowOff>${rowOff + height}</xdr:rowOff></xdr:to>`);
+      expect(anchor).toContain(`<a:xfrm><a:off x="${x}" y="${y}"/><a:ext cx="${width}" cy="${height}"/></a:xfrm>`);
     }
-    expect(drawing).not.toContain('<a:ext cx="0" cy="0"/>');
+    expect(drawing).not.toContain('<a:off x="0" y="0"/>');
     for (const [index, image] of [QR, BC].entries()) {
       expect(await zip.file(`xl/media/image${index + 1}.png`).async('base64')).toBe(image.url.split(',')[1]);
     }

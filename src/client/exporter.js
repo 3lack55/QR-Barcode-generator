@@ -8,6 +8,7 @@ export const EXPORT_SHEET_NAME = 'QR & Barcode';
 const PAD = 8; // ช่องว่างรอบรูปในเซลล์ (px)
 const PX_PER_CHAR = 7; // ความกว้างคอลัมน์ Excel 1 หน่วย ≈ 7px
 const PT_PER_PX = 0.75; // ความสูงแถวเป็น point
+const EMU_PER_PX = 9525; // DrawingML uses EMUs for picture offsets and dimensions at 96 dpi.
 
 const pad2 = (n) => String(n).padStart(2, '0');
 
@@ -16,6 +17,10 @@ const stamp = (d) =>
 
 export function exportFileName(d = new Date()) {
   return `${stamp(d)}.xlsx`;
+}
+
+export function pdfFileName(d = new Date()) {
+  return `${stamp(d)}.pdf`;
 }
 
 /** ชื่อไฟล์ย่อยเมื่อแยกไฟล์: เลขส่วนเติม 0 ให้เรียงถูก และบอกช่วงแถว เช่น _part01-of-12_rows1-500.xlsx */
@@ -133,20 +138,30 @@ export async function buildWorkbook(rows, { extraHeaders, valueHeader, hasQr, ha
 
     const rowIndex = k + 1; // 0-based ของ ExcelJS (แถว 0 = หัวตาราง)
     const imgs = [];
-    if (qrCol >= 0 && r.codes?.qr) imgs.push([r.codes.qr, qrCol, qrW]);
-    if (bcCol >= 0 && r.codes?.barcode) imgs.push([r.codes.barcode, bcCol, bcW]);
+    if (qrCol >= 0 && r.codes?.qr) imgs.push([r.codes.qr, qrCol]);
+    if (bcCol >= 0 && r.codes?.barcode) imgs.push([r.codes.barcode, bcCol]);
 
     // ความสูงแถว: พอดีรูปที่สูงสุด (แถวที่ไม่มีรูปใช้ความสูงปกติ)
     const rowPx = Math.max(28, ...imgs.map(([img]) => img.h + PAD * 2));
     row.height = Math.ceil(rowPx * PT_PER_PX);
     const exactRowPx = row.height / PT_PER_PX;
 
-    // วางรูปกึ่งกลางเซลล์ทั้งแนวตั้งและแนวนอน (ตำแหน่งเป็นเศษส่วนของเซลล์)
-    for (const [img, col, colImgW] of imgs) {
-      const colPx = colImgW + PAD * 2;
+    // Both corners stay inside the picture's cell, as in an Excel two-cell anchor.
+    for (const [img, col] of imgs) {
+      const colPx = columnPixels(ws, col + 1);
+      const tl = {
+        nativeCol: col,
+        nativeRow: rowIndex,
+        nativeColOff: Math.round((colPx - img.w) * EMU_PER_PX / 2),
+        nativeRowOff: Math.round((exactRowPx - img.h) * EMU_PER_PX / 2),
+      };
       ws.addImage(imageId(img.url), {
-        tl: { col: col + (colPx - img.w) / 2 / colPx, row: rowIndex + (exactRowPx - img.h) / 2 / exactRowPx },
-        ext: { width: img.w, height: img.h },
+        tl,
+        br: {
+          ...tl,
+          nativeColOff: tl.nativeColOff + img.w * EMU_PER_PX,
+          nativeRowOff: tl.nativeRowOff + img.h * EMU_PER_PX,
+        },
         editAs: 'oneCell',
       });
     }
@@ -155,14 +170,49 @@ export async function buildWorkbook(rows, { extraHeaders, valueHeader, hasQr, ha
   return wb;
 }
 
-function fixPictureDimensions(xml) {
-  // ExcelJS 4.x emits a zero-size picture transform, which can make the image invisible in Quick Look.
-  return xml.replace(/(<xdr:oneCellAnchor\b[^>]*>)([\s\S]*?)(<\/xdr:oneCellAnchor>)/g, (anchor, open, body, close) => {
-    const dimensions = body.match(/<xdr:ext (cx="[1-9]\d*" cy="[1-9]\d*")\s*\/>/)?.[1];
-    if (!dimensions || !body.includes('<a:ext cx="0" cy="0"/>')) return anchor;
-    const picture = body.replace('<a:ext cx="0" cy="0"/>', `<a:ext ${dimensions}/>`);
-    // editAs is a two-cell anchor attribute; a one-cell anchor already moves with its cell.
-    return open.replace(/\seditAs="oneCell"/, '') + picture + close;
+function columnPixels(sheet, index) {
+  const column = sheet.getColumn(index);
+  if (column.hidden) return 0;
+  const width = column.width ?? sheet.properties.defaultColWidth;
+  if (width == null) return 64;
+  return Math.floor((width + Math.floor(128 / PX_PER_CHAR) / 256) * PX_PER_CHAR);
+}
+
+function cellStart(offsets, index, cellSize) {
+  for (let i = offsets.length - 1; i < index; i++) offsets.push(offsets[i] + cellSize(i + 1));
+  return offsets[index];
+}
+
+function fixPictureTransforms(xml, sheet, images) {
+  const columnOffsets = [0];
+  const rowOffsets = [0];
+  const columnSize = (index) => columnPixels(sheet, index) * EMU_PER_PX;
+  const rowSize = (index) => {
+    const row = sheet.getRow(index);
+    return row.hidden ? 0 : Math.round((row.height ?? sheet.properties.defaultRowHeight ?? 15) / PT_PER_PX * EMU_PER_PX);
+  };
+  const position = (marker) => ({
+    x: cellStart(columnOffsets, marker.nativeCol, columnSize) + marker.nativeColOff,
+    y: cellStart(rowOffsets, marker.nativeRow, rowSize) + marker.nativeRowOff,
+  });
+
+  let imageIndex = 0;
+  // ExcelJS 4.x emits a zero position and extent. Keep the transform and cell anchors in agreement.
+  return xml.replace(/(<xdr:(oneCellAnchor|twoCellAnchor)\b[^>]*>)([\s\S]*?)(<\/xdr:\2>)/g, (anchor, open, kind, body, close) => {
+    if (!body.includes('<xdr:pic>')) return anchor;
+    const range = images[imageIndex++]?.range;
+    if (!range) return anchor;
+    const start = position(range.tl);
+    const end = range.br && position(range.br);
+    const width = end ? end.x - start.x : Math.round(range.ext?.width * EMU_PER_PX);
+    const height = end ? end.y - start.y : Math.round(range.ext?.height * EMU_PER_PX);
+    if (!(width > 0 && height > 0)) return anchor;
+    const picture = body.replace(
+      '<a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></a:xfrm>',
+      `<a:xfrm><a:off x="${start.x}" y="${start.y}"/><a:ext cx="${width}" cy="${height}"/></a:xfrm>`,
+    );
+    const tag = kind === 'oneCellAnchor' ? open.replace(/\seditAs="oneCell"/, '') : open;
+    return tag + picture + close;
   });
 }
 
@@ -170,13 +220,17 @@ function fixPictureDimensions(xml) {
 export async function workbookBlob(wb) {
   const mimeType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
   const buffer = await wb.xlsx.writeBuffer();
-  if (!wb.worksheets.some((sheet) => sheet.getImages().length)) return new Blob([buffer], { type: mimeType });
+  const drawings = wb.worksheets.map((sheet) => ({ sheet, images: sheet.getImages() })).filter(({ images }) => images.length);
+  if (!drawings.length) return new Blob([buffer], { type: mimeType });
 
   const zip = await JSZip.loadAsync(buffer);
   let changed = false;
-  for (const drawing of zip.file(/^xl\/drawings\/drawing\d+\.xml$/)) {
+  // ExcelJS numbers drawings in workbook order, skipping worksheets with no pictures.
+  for (const [index, { sheet, images }] of drawings.entries()) {
+    const drawing = zip.file(`xl/drawings/drawing${index + 1}.xml`);
+    if (!drawing) continue;
     const original = await drawing.async('string');
-    const fixed = fixPictureDimensions(original);
+    const fixed = fixPictureTransforms(original, sheet, images);
     if (original !== fixed) {
       zip.file(drawing.name, fixed);
       changed = true;

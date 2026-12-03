@@ -1,10 +1,19 @@
-import { exportRows, buildWorkbook, workbookBlob, exportFileName, splitRows, partFileName, zipFileName, zipBlob } from './exporter.js';
+import { exportRows, buildWorkbook, workbookBlob, exportFileName, pdfFileName, splitRows, partFileName, zipFileName, zipBlob } from './exporter.js';
+import { buildExportPdf } from './pdf-export.js';
 
-self.onmessage = async ({ data: { exportData, options, parts } }) => {
+self.onmessage = async ({ data: { exportData, options, parts, format } }) => {
   try {
     const rows = exportRows(exportData);
-    const groups = splitRows(rows, parts);
     const when = new Date();
+    if (format === 'pdf') {
+      const blob = await buildExportPdf(rows, options, (done, total) => self.postMessage({
+        type: 'progress', phase: 'pdf', percent: total ? Math.round(done / total * 90) : 90,
+      }));
+      self.postMessage({ type: 'complete', name: pdfFileName(when), blob, count: rows.length, parts: 1 });
+      return;
+    }
+
+    const groups = splitRows(rows, parts);
     const files = [];
     for (const [index, group] of groups.entries()) {
       const progress = (phase, percent) => self.postMessage({

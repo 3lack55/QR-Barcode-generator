@@ -3043,14 +3043,51 @@ html:has(.generation-dialog[open], .export-dialog[open]) {
   text-decoration: none;
 }
 
-.export-toast:has(#export-open-browser:not([hidden])) {
+.export-toast:has(#export-recovery:not([hidden])) {
   flex-wrap: wrap;
   justify-content: flex-end;
   row-gap: 8px;
+  max-block-size: calc(100dvh - env(safe-area-inset-top, 0px) - 16px);
+  overflow-y: auto;
 }
 
-.export-toast:has(#export-open-browser:not([hidden])) .export-toast__body {
+.export-toast:has(#export-recovery:not([hidden])) .export-toast__body {
   flex-basis: 100%;
+}
+
+.export-toast__filename {
+  display: block;
+  margin-block-start: 2px;
+  color: var(--ink-2);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
+.export-recovery {
+  flex-basis: 100%;
+  min-width: 0;
+  padding-block-start: 8px;
+  border-block-start: 1px solid var(--rule);
+  color: var(--ink-2);
+  font-size: 0.8125rem;
+}
+
+.export-recovery summary {
+  cursor: pointer;
+}
+
+.export-recovery p {
+  margin: 6px 0;
+}
+
+.export-recovery p:empty {
+  margin: 0;
+}
+
+.export-recovery__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
 .generation-dialog__batch {

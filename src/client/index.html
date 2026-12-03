@@ -45,7 +45,7 @@
             <div class="topbar__action" id="topbar-action" hidden>
               <button type="button" class="btn btn--primary" id="btn-generate" disabled>สร้างรหัส</button>
               <button type="button" class="btn btn--download" id="btn-download" aria-haspopup="dialog" aria-controls="export-dialog" hidden>
-                <span class="icon" data-icon="download"></span><span id="download-text">ดาวน์โหลด Excel</span>
+                <span class="icon" data-icon="download"></span><span id="download-text">ดาวน์โหลดไฟล์</span>
               </button>
             </div>
           </div>
@@ -59,13 +59,25 @@
             <span id="export-status" role="status"></span>
             <span class="progress__text" id="export-percent" aria-hidden="true">0%</span>
           </div>
+          <span class="export-toast__filename" id="export-filename" hidden></span>
           <div class="progress__bar" id="export-progress" role="progressbar" aria-labelledby="export-status"
             aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
             <span id="export-progress-fill"></span>
           </div>
         </div>
-        <a class="btn btn--primary btn--sm" id="export-open-browser" target="_blank" rel="noopener noreferrer" hidden>เปิดในเบราว์เซอร์</a>
+        <a class="btn btn--primary btn--sm" id="export-file" aria-describedby="export-filename" target="_blank" rel="noopener" hidden>ดาวน์โหลดไฟล์</a>
+        <button type="button" class="btn btn--secondary btn--sm" id="export-share" hidden>แชร์ไฟล์</button>
         <button type="button" class="btn btn--secondary btn--sm" id="export-action">ยกเลิก</button>
+        <details class="export-recovery" id="export-recovery" hidden>
+          <summary>หาไฟล์ไม่เจอ?</summary>
+          <p>ค้นหาชื่อไฟล์ในรายการดาวน์โหลดของเบราว์เซอร์หรือโฟลเดอร์ Downloads ในแอปไฟล์</p>
+          <p>ถ้าแอปบล็อกการดาวน์โหลด ให้คัดลอกข้อมูลแล้วเปิดเว็บในเบราว์เซอร์ภายนอก</p>
+          <div class="export-recovery__actions">
+            <button type="button" class="btn btn--secondary btn--sm" id="export-copy-input">คัดลอกข้อมูล</button>
+            <a class="btn btn--ghost btn--sm" id="export-open-browser" target="_blank" rel="noopener noreferrer" hidden>เปิดในเบราว์เซอร์</a>
+          </div>
+          <p id="export-copy-status" role="status"></p>
+        </details>
       </div>
 
       <div class="input-progress" id="input-progress" hidden>
@@ -446,7 +458,7 @@
     </aside>
 
     <dialog class="export-dialog" id="export-dialog" aria-labelledby="export-title" aria-describedby="export-row-count">
-      <h2 id="export-title">ดาวน์โหลด Excel</h2>
+      <h2 id="export-title">ดาวน์โหลดไฟล์</h2>
       <p class="export-dialog__summary" id="export-row-count"></p>
       <form id="export-form">
         <fieldset class="export-dialog__formats">
@@ -458,6 +470,10 @@
           <label class="export-dialog__format">
             <input type="radio" name="export-format" id="split" value="split" aria-describedby="export-split-description" />
             <span>แยกเป็นหลายไฟล์ <small id="export-split-description"></small></span>
+          </label>
+          <label class="export-dialog__format">
+            <input type="radio" name="export-format" id="export-pdf" value="pdf" aria-describedby="export-pdf-description" />
+            <span>PDF สำหรับเปิดดู <small id="export-pdf-description">ตำแหน่ง QR และ Barcode คงที่เมื่อส่งใน LINE, Facebook หรือ Messenger</small></span>
           </label>
         </fieldset>
         <div class="export-dialog__count" id="wrap-split-count" hidden>
