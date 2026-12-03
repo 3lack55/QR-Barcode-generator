@@ -205,15 +205,14 @@ function validate() {
 // ---------- ตั้งค่าและสร้างรหัส ----------
 
 function settings() {
-  const type = document.querySelector('input[name="type"]:checked').value;
-  const size = document.querySelector('input[name="size"]:checked').value;
+  const { type, size, showText, mask, skip } = appliedSettings;
   return {
     type,
     size,
     preset: PRESETS[size],
-    showText: el.showText.checked,
-    mask: el.mask.checked,
-    skipProblems: el.skip.checked,
+    showText,
+    mask,
+    skipProblems: skip,
   };
 }
 
@@ -223,12 +222,6 @@ function targets() {
 
 function renderGenerate() {
   const s = settings();
-  const hasBarcode = s.type !== 'qr';
-  el.showText.disabled = !hasBarcode;
-  el.mask.disabled = !hasBarcode || !s.showText;
-  el.wrapShowText.classList.toggle('is-disabled', el.showText.disabled);
-  el.wrapMask.classList.toggle('is-disabled', el.mask.disabled);
-
   const duplicates = state.results.filter((r) => r.status === STATUS.DUPLICATE).length;
   el.wrapSkip.hidden = duplicates === 0;
   el.skipText.textContent = `ข้ามค่าที่ซ้ำ (${fmt(duplicates)} รายการ)`;
@@ -246,7 +239,7 @@ function renderGenerate() {
   el.topbarAction.hidden = state.table.length === 0;
   el.generate.hidden = ready;
   el.download.hidden = !ready;
-  el.generate.disabled = busy || el.importBtn.disabled || n === 0;
+  el.generate.disabled = busy || state.exporting || el.importBtn.disabled || n === 0;
   el.download.disabled = busy || state.exporting;
   el.generate.setAttribute('aria-busy', String(busy));
   el.download.setAttribute('aria-busy', String(busy));
@@ -283,7 +276,7 @@ async function download() {
     extraCols,
     codes: state.codes,
     skipProblems: s.skipProblems,
-    includeExtra: el.includeExtra.checked,
+    includeExtra: appliedSettings.includeExtra,
   };
   const extraHeaders = extraCols.map((c) => columnName(c) || `คอลัมน์ ${colLetter(c)}`);
   const valueHeader = columnName(state.col);
@@ -416,7 +409,7 @@ async function generate(trigger = document.activeElement) {
     state.codesFor = s;
     render();
   } else {
-    renderGenerate();
+    render();
     if (failed && !job.cancelled) {
       el.generationError.hidden = false;
       el.generationError.textContent = 'สร้างรหัสไม่สำเร็จ ลองกดสร้างรหัสอีกครั้ง';
@@ -903,14 +896,6 @@ el.clear.addEventListener('click', () => {
   el.paste.focus();
 });
 
-// ตั้งค่าเปลี่ยน: ถ้าเคยสร้างแล้ว ใช้ภาพเดิมและสร้างเฉพาะส่วนที่ขาด
-document.querySelectorAll('input[name="type"], input[name="size"], #show-text, #mask, #skip').forEach((input) =>
-  input.addEventListener('change', () => {
-    if (state.imageCache || state.job) generate();
-    else render();
-  }),
-);
-
 // คัดลอกรายการที่ต้องแก้ไข (วางใน Excel ได้เป็นตาราง)
 async function copyText(text) {
   try {
@@ -943,10 +928,6 @@ $('btn-copy-problems').addEventListener('click', async () => {
 
 el.generate.addEventListener('click', () => generate(el.generate));
 el.download.addEventListener('click', download);
-el.includeExtra.addEventListener('change', () => {
-  saveSettings();
-  renderGenerate();
-});
 
 el.cancel.addEventListener('click', cancelGeneration);
 el.generationDialog.addEventListener('cancel', (e) => {
@@ -978,24 +959,25 @@ el.viewer.addEventListener('click', (e) => {
 // ---------- ตั้งค่า (Slide-over Drawer + จำค่าในเครื่อง) ----------
 const SETTINGS_KEY = 'qr-barcode-settings-v1';
 const DEFAULTS = { type: 'both', size: 'medium', showText: true, mask: false, skip: true, includeExtra: true };
+let appliedSettings = DEFAULTS;
 
 function saveSettings() {
   try {
-    const s = settings();
-    localStorage.setItem(
-      SETTINGS_KEY,
-      JSON.stringify({
-        type: s.type,
-        size: s.size,
-        showText: s.showText,
-        mask: s.mask,
-        skip: s.skipProblems,
-        includeExtra: el.includeExtra.checked,
-      }),
-    );
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(appliedSettings));
   } catch {
     // sandboxed iframe อาจไม่ให้ใช้ localStorage
   }
+}
+
+function readSettingsValues() {
+  return {
+    type: document.querySelector('input[name="type"]:checked').value,
+    size: document.querySelector('input[name="size"]:checked').value,
+    showText: el.showText.checked,
+    mask: el.mask.checked,
+    skip: el.skip.checked,
+    includeExtra: el.includeExtra.checked,
+  };
 }
 
 function applySettingsValues(v) {
@@ -1024,7 +1006,17 @@ const settingsDrawer = $('settings-drawer');
 const settingsBackdrop = $('settings-backdrop');
 const app = settingsBtn.closest('.app');
 
+function renderBarcodeSettings() {
+  const { type, showText } = readSettingsValues();
+  el.showText.disabled = type === 'qr';
+  el.mask.disabled = el.showText.disabled || !showText;
+  el.wrapShowText.classList.toggle('is-disabled', el.showText.disabled);
+  el.wrapMask.classList.toggle('is-disabled', el.mask.disabled);
+}
+
 function openSettings() {
+  applySettingsValues(appliedSettings);
+  renderBarcodeSettings();
   settingsBackdrop.hidden = false;
   settingsDrawer.inert = false;
   settingsDrawer.setAttribute('aria-hidden', 'false');
@@ -1038,25 +1030,43 @@ function openSettings() {
   });
 }
 
-function closeSettings() {
+async function closeSettings() {
+  if (settingsDrawer.inert) return;
   settingsBackdrop.classList.remove('is-open');
   settingsDrawer.classList.remove('is-open');
-  app.inert = false;
   settingsDrawer.inert = true;
   settingsDrawer.setAttribute('aria-hidden', 'true');
   settingsBtn.setAttribute('aria-expanded', 'false');
-  setTimeout(() => {
-    if (!settingsDrawer.classList.contains('is-open')) settingsBackdrop.hidden = true;
-  }, 260);
+  const animations = [...settingsDrawer.getAnimations(), ...settingsBackdrop.getAnimations()];
+  await Promise.allSettled(animations.map((animation) => animation.finished));
+  settingsBackdrop.hidden = true;
+  app.inert = false;
   settingsBtn.focus({ preventScroll: true });
 }
 
-settingsBtn.addEventListener('click', () => {
-  if (settingsDrawer.classList.contains('is-open')) closeSettings();
-  else openSettings();
-});
+async function confirmSettings() {
+  if (settingsDrawer.inert) return;
+  const next = readSettingsValues();
+  const previous = appliedSettings;
+  const codesChanged = next.type !== previous.type || next.size !== previous.size || next.skip !== previous.skip ||
+    (next.type !== 'qr' && (next.showText !== previous.showText || (next.showText && next.mask !== previous.mask)));
+  await closeSettings();
+  appliedSettings = next;
+  saveSettings();
+  if (!codesChanged) return;
+
+  state.codes = null;
+  state.codesFor = null;
+  if (state.imageCache && !state.exporting && !el.importBtn.disabled) {
+    generate(settingsBtn);
+  } else {
+    render();
+  }
+}
+
+settingsBtn.addEventListener('click', openSettings);
 $('settings-close').addEventListener('click', closeSettings);
-$('settings-done').addEventListener('click', closeSettings);
+$('settings-done').addEventListener('click', confirmSettings);
 settingsBackdrop.addEventListener('click', closeSettings);
 document.addEventListener('keydown', (e) => {
   if (settingsDrawer.inert || el.generationDialog.open) return;
@@ -1075,13 +1085,11 @@ document.addEventListener('keydown', (e) => {
 
 $('btn-reset-settings').addEventListener('click', () => {
   applySettingsValues(DEFAULTS);
-  saveSettings();
-  if (state.imageCache || state.job) generate();
-  else render();
+  renderBarcodeSettings();
 });
 
-document.querySelectorAll('input[name="type"], input[name="size"], #show-text, #mask, #skip').forEach((input) =>
-  input.addEventListener('change', saveSettings),
+document.querySelectorAll('input[name="type"], #show-text').forEach((input) =>
+  input.addEventListener('change', renderBarcodeSettings),
 );
 
 // ---------- Smart Text Editor (ขยายเต็มจอ / ค้นหา-แทนที่ / จัดระเบียบช่องว่าง) ----------
@@ -1368,6 +1376,7 @@ $('btn-home').addEventListener('click', () => {
 });
 
 loadSettings();
+appliedSettings = readSettingsValues();
 hydrateIcons();
 render();
 renderGutter();
