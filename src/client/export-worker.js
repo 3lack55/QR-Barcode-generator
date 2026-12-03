@@ -3,10 +3,9 @@ import { buildExportPdf } from './pdf-export.js';
 
 self.onmessage = async ({ data: { exportData, options, parts, format } }) => {
   try {
+    const rows = exportRows(exportData);
     const when = new Date();
     if (format === 'pdf') {
-      const rows = exportRows({ ...exportData, includeExtra: true, extraCols: options.nameColumns })
-        .map(({ extras, codes }) => ({ names: extras, codes }));
       const blob = await buildExportPdf(rows, options, (done, total) => self.postMessage({
         type: 'progress', phase: 'pdf', percent: total ? Math.round(done / total * 90) : 90,
       }));
@@ -14,7 +13,6 @@ self.onmessage = async ({ data: { exportData, options, parts, format } }) => {
       return;
     }
 
-    const rows = exportRows(exportData);
     const groups = splitRows(rows, parts);
     const files = [];
     for (const [index, group] of groups.entries()) {

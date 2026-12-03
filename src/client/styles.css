@@ -2864,10 +2864,6 @@ html:has(.generation-dialog[open], .export-dialog[open]) {
   font-weight: 600;
 }
 
-.export-dialog__name {
-  grid-template-columns: max-content minmax(0, 1fr);
-}
-
 .export-dialog__stepper {
   display: grid;
   grid-template-columns: 44px minmax(40px, 1fr) 44px;

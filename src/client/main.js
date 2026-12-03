@@ -10,7 +10,6 @@ import ExportWorker from './export-worker.js?worker&inline';
 import InputWorker from './input-worker.js?worker&inline';
 import { inAppBrowser, externalBrowserUrl, shareableExportFile, exportDownloadUrl, startExportDownload } from './download.js';
 import { problemsTsv } from './report.js';
-import { pdfNameColumns } from './pdf-names.js';
 import { readImportFile, rowsToTsv } from './importer.js';
 
 const GENERATION_CHUNK_SIZE = 1000;
@@ -103,8 +102,6 @@ const el = {
   exportRowCount: $('export-row-count'),
   exportSingle: $('export-single'),
   exportPdf: $('export-pdf'),
-  pdfNameOptions: $('pdf-name-options'),
-  pdfNameColumn: $('pdf-name-column'),
   exportSplitDescription: $('export-split-description'),
   exportSubmit: $('export-submit'),
   split: $('split'),
@@ -484,7 +481,6 @@ function renderExportOptions() {
   const split = el.split.checked;
   el.wrapSplitCount.hidden = !split;
   el.splitCount.disabled = !split;
-  el.pdfNameOptions.hidden = !el.exportPdf.checked;
   el.exportSubmit.textContent = el.exportPdf.checked ? 'ดาวน์โหลด PDF' : (split ? 'ดาวน์โหลด ZIP' : 'ดาวน์โหลด Excel');
   if (split) {
     const limit = Number(el.splitCount.max);
@@ -509,11 +505,6 @@ function openExportOptions() {
   el.split.checked = !preferPdf && !el.split.disabled && exportPreference.split;
   el.exportSingle.checked = !preferPdf && !el.split.checked;
   el.exportPdf.checked = preferPdf;
-  const headers = state.hasHeader ? state.table[0] : [];
-  const choices = state.table[0].map((_, i) => headers[i] || `คอลัมน์ ${colLetter(i)}`);
-  const names = pdfNameColumns(headers).map((i) => choices[i]);
-  el.pdfNameColumn.replaceChildren(new Option(names.length ? `อัตโนมัติ · ${names.join(' + ')}` : 'ไม่ใส่ชื่อ', ''),
-    ...choices.map((label, i) => new Option(label, String(i))));
   el.splitCount.max = String(Math.max(2, limit));
   el.splitCount.value = String(normalizeSplitCount(exportPreference.splitCount, Number(el.splitCount.max)));
   renderExportOptions();
@@ -605,8 +596,6 @@ function download(parts, format) {
   if (inputLoading || inputFailed || !state.codes || state.job || state.exportWorker) return;
   const s = state.codesFor;
   const sourceText = el.paste.value;
-  const nameColumn = el.pdfNameColumn.value;
-  const nameColumns = nameColumn === '' ? pdfNameColumns(state.hasHeader ? state.table[0] : []) : [Number(nameColumn)];
   const extraCols = exportExtraColumns();
   const exportData = {
     results: state.results,
@@ -652,7 +641,7 @@ function download(parts, format) {
       exportData,
       parts,
       format,
-      options: { extraHeaders, valueHeader, nameColumns, hasQr: hasMaps || s.type !== 'barcode', hasBarcode: hasNormalCodes && s.type !== 'qr' },
+      options: { extraHeaders, valueHeader, hasQr: hasMaps || s.type !== 'barcode', hasBarcode: hasNormalCodes && s.type !== 'qr' },
     });
     renderGenerate();
   } catch {

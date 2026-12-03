@@ -4,7 +4,6 @@ import latin from '@fontsource/anuphan/files/anuphan-latin-400-normal.woff?inlin
 import thai from '@fontsource/anuphan/files/anuphan-thai-400-normal.woff?inline';
 import latinExt from '@fontsource/anuphan/files/anuphan-latin-ext-400-normal.woff?inline';
 import vietnamese from '@fontsource/anuphan/files/anuphan-vietnamese-400-normal.woff?inline';
-import { pdfDisplayName } from './pdf-names.js';
 
 const PAGE = [595.28, 841.89]; // A4 in points
 const MARGIN = 28;
@@ -93,16 +92,14 @@ export async function buildExportPdf(rows, options, onProgress) {
   pdf.setTitle('QR & Barcode');
   const { wrap, draw } = await createTextLayout(pdf);
   const width = PAGE[0] - MARGIN * 2;
-  const codeColumns = [];
-  if (options.hasQr) codeColumns.push({ label: 'QR Code', width: 100, kind: 'qr' });
-  if (options.hasBarcode) codeColumns.push({ label: 'Barcode', width: 208, kind: 'barcode' });
-  const remainingWidth = width - codeColumns.reduce((sum, column) => sum + column.width, 0);
-  const displayNames = rows.map(({ names }) => pdfDisplayName(names));
-  const nameColumn = displayNames.some(Boolean) ? { label: 'ชื่อ', width: remainingWidth } : null;
-  if (!nameColumn) {
-    for (const column of codeColumns) column.width += remainingWidth / codeColumns.length;
-  }
-  const columns = nameColumn ? [nameColumn, ...codeColumns] : codeColumns;
+  const columns = [
+    { label: 'แถว', width: 50 },
+    { label: options.valueHeader || 'ข้อมูล', width: width - 50 - (options.hasQr ? 100 : 0) - (options.hasBarcode ? 208 : 0) },
+  ];
+  if (options.hasQr) columns.push({ label: 'QR Code', width: 100, kind: 'qr' });
+  if (options.hasBarcode) columns.push({ label: 'Barcode', width: 208, kind: 'barcode' });
+  const codeColumns = columns.filter(({ kind }) => kind);
+  const valueColumn = columns[1];
   let left = MARGIN;
   for (const column of columns) {
     column.x = left;
@@ -128,7 +125,12 @@ export async function buildExportPdf(rows, options, onProgress) {
   newPage();
   for (const [index, row] of rows.entries()) {
     if (index % 50 === 0) onProgress?.(index, rows.length);
-    const lines = nameColumn ? wrap(displayNames[index], nameColumn.width - PAD * 2) : [];
+    const valueWidth = valueColumn.width - PAD * 2;
+    const lines = wrap(row.value, valueWidth);
+    for (const [i, extra] of row.extras.entries()) {
+      if (!extra) continue;
+      for (const line of wrap(`${options.extraHeaders[i] ?? ''}  ${extra}`, valueWidth)) lines.push(line);
+    }
 
     const pictures = [];
     for (const column of codeColumns) {
@@ -145,6 +147,7 @@ export async function buildExportPdf(rows, options, onProgress) {
       }
     }
     const pictureHeight = Math.max(0, ...pictures.map(({ height }) => height));
+    const [number] = wrap(row.no, columns[0].width - PAD * 2, 9);
     const fullHeight = Math.max(lines.length * LINE_HEIGHT, pictureHeight) + PAD * 2;
     if (fullHeight > y - MARGIN && fullHeight <= ROW_TOP - MARGIN) newPage();
 
@@ -154,7 +157,8 @@ export async function buildExportPdf(rows, options, onProgress) {
       if (y - MARGIN < Math.max(imageHeight, LINE_HEIGHT) + PAD * 2) newPage();
       const end = Math.min(lines.length, start + Math.floor((y - MARGIN - PAD * 2) / LINE_HEIGHT));
       const height = Math.max((end - start) * LINE_HEIGHT, imageHeight) + PAD * 2;
-      for (let i = start; i < end; i++) draw(page, lines[i], nameColumn.x + PAD, y - PAD - FONT_SIZE - (i - start) * LINE_HEIGHT);
+      draw(page, number, MARGIN + PAD, y - PAD - FONT_SIZE, 9, MUTED);
+      for (let i = start; i < end; i++) draw(page, lines[i], valueColumn.x + PAD, y - PAD - FONT_SIZE - (i - start) * LINE_HEIGHT);
       if (start === 0) {
         for (const picture of pictures) {
           const x = picture.column.x + (picture.column.width - picture.width) / 2;
