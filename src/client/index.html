@@ -388,6 +388,25 @@
                 <span class="switch__track"></span>
               </span>
             </label>
+
+            <label class="switch-row" id="wrap-split">
+              <span class="switch-row__text">
+                <strong>แยกเป็นหลายไฟล์</strong>
+                <small>รวมทุกไฟล์ไว้ใน .zip แล้วดาวน์โหลดครั้งเดียว</small>
+              </span>
+              <span class="switch">
+                <input type="checkbox" id="split" />
+                <span class="switch__track"></span>
+              </span>
+            </label>
+
+            <div class="switch-row split-count" id="wrap-split-count" hidden>
+              <span class="switch-row__text">
+                <label for="split-count"><strong>จำนวนไฟล์</strong></label>
+                <small id="split-count-hint">แบ่งแถวเท่า ๆ กันตามลำดับ</small>
+              </span>
+              <input type="number" class="find-input split-count__input" id="split-count" min="2" max="100" step="1" value="2" inputmode="numeric" />
+            </div>
           </div>
         </div>
       </div>

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import ExcelJS from 'exceljs';
 import { PNG } from 'pngjs';
-import { exportRows, buildWorkbook, exportFileName } from '../src/client/exporter.js';
+import { exportRows, buildWorkbook, exportFileName, splitRows, partFileName, zipFileName, zipBlob } from '../src/client/exporter.js';
 
 const A = '1101700230708';
 const B = '1234567890121';
@@ -140,4 +140,40 @@ it('exports all 2,500 rows and their codes into one workbook', async () => {
   expect(ws.rowCount).toBe(count + 1);
   expect(ws.getRow(count + 1).getCell(2).value).toBe('ITEM-2499');
   expect(ws.getImages()).toHaveLength(count);
+});
+
+describe('splitting into several files', () => {
+  const rows = Array.from({ length: 10 }, (_, i) => ({ no: i + 1, value: `V${i}`, extras: [], codes: undefined }));
+
+  it('splits rows into the requested number of parts, in order, keeping every row once', () => {
+    const parts = splitRows(rows, 3);
+    expect(parts.map((p) => p.length)).toEqual([4, 3, 3]);
+    expect(parts.flat()).toEqual(rows);
+  });
+
+  it('never makes more parts than rows, and treats bad counts as one file', () => {
+    expect(splitRows(rows.slice(0, 2), 5).map((p) => p.length)).toEqual([1, 1]);
+    expect(splitRows(rows, 1)).toEqual([rows]);
+    expect(splitRows(rows, 0)).toEqual([rows]);
+    expect(splitRows(rows, NaN)).toEqual([rows]);
+  });
+
+  it('names part files so they sort correctly and shows the row range', () => {
+    const d = new Date(2026, 11, 3, 10, 41);
+    expect(partFileName(d, 0, 12, 1, 500)).toBe('qr-barcode_2026-12-03_1041_part01-of-12_rows1-500.xlsx');
+    expect(partFileName(d, 11, 12, 5501, 6000)).toBe('qr-barcode_2026-12-03_1041_part12-of-12_rows5501-6000.xlsx');
+    expect(zipFileName(d)).toBe('qr-barcode_2026-12-03_1041.zip');
+  });
+
+  it('packs several workbooks into one zip that opens back to the same files', async () => {
+    const files = [
+      { name: 'a.xlsx', blob: new Blob([new Uint8Array([1, 2, 3])]) },
+      { name: 'b.xlsx', blob: new Blob([new Uint8Array([4, 5])]) },
+    ];
+    const zip = await zipBlob(files);
+    const JSZip = (await import('jszip')).default;
+    const back = await JSZip.loadAsync(await zip.arrayBuffer());
+    expect(Object.keys(back.files).sort()).toEqual(['a.xlsx', 'b.xlsx']);
+    expect([...(await back.file('b.xlsx').async('uint8array'))]).toEqual([4, 5]);
+  });
 });

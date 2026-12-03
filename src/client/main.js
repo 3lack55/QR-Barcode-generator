@@ -4,7 +4,7 @@ import { describeStatus, barcodeNote } from './messages.js';
 import { ICONS, hydrateIcons } from './icons.js';
 import { PRESETS, selectTargets } from './codes.js';
 import { generateAll } from './generator.js';
-import { exportRows, buildWorkbook, workbookBlob, exportFileName } from './exporter.js';
+import { exportRows, buildWorkbook, workbookBlob, exportFileName, splitRows, partFileName, zipFileName, zipBlob } from './exporter.js';
 import { saveAs } from 'file-saver';
 import { problemsTsv } from './report.js';
 import { readImportFile, rowsToTsv } from './importer.js';
@@ -67,6 +67,10 @@ const el = {
   wrapIncludeExtra: $('wrap-include-extra'),
   includeExtra: $('include-extra'),
   includeExtraText: $('include-extra-text'),
+  split: $('split'),
+  splitCount: $('split-count'),
+  wrapSplitCount: $('wrap-split-count'),
+  splitCountHint: $('split-count-hint'),
   generationDialog: $('generation-dialog'),
   generationMessage: $('generation-message'),
   generationBatch: $('generation-batch'),
@@ -251,12 +255,21 @@ function renderGenerate() {
   el.generate.setAttribute('aria-busy', String(busy));
   el.download.setAttribute('aria-busy', String(busy));
   const typeLabel = { both: 'QR + Barcode', qr: 'QR', barcode: 'Barcode' }[s.type];
-  $('settings-badge').textContent = `${typeLabel} · ${s.preset.label}`;
+  const downloadRows = ready ? exportCount() : s.skipProblems ? n : state.results.length;
+  const files = fileCount(downloadRows);
+  el.wrapSplitCount.hidden = !el.split.checked;
+  el.splitCountHint.textContent = files > 1
+    ? `ไฟล์ละประมาณ ${fmt(Math.ceil(downloadRows / files))} แถว รวมใน .zip ไฟล์เดียว`
+    : 'แบ่งแถวเท่า ๆ กันตามลำดับ รวมใน .zip ไฟล์เดียว';
+  $('settings-badge').textContent = `${typeLabel} · ${s.preset.label}${el.split.checked ? ` · ${fmt(files)} ไฟล์` : ''}`;
   if (busy) return;
 
   el.generate.textContent = `สร้างรหัส ${fmt(n)} รายการ`;
-  const downloadRows = ready ? exportCount() : s.skipProblems ? n : state.results.length;
-  if (!state.exporting) el.downloadText.textContent = `ดาวน์โหลด Excel (${fmt(downloadRows)} แถว)`;
+  if (!state.exporting) {
+    el.downloadText.textContent = files > 1
+      ? `ดาวน์โหลด ${fmt(files)} ไฟล์ .zip (${fmt(downloadRows)} แถว)`
+      : `ดาวน์โหลด Excel (${fmt(downloadRows)} แถว)`;
+  }
   if (!state.table.length) el.note.textContent = 'วางข้อมูลก่อน แล้วปุ่มนี้จะใช้ได้';
   else if (n === 0 && s.type === 'barcode' && state.results.some(r => r.status === STATUS.VALID && !r.barcode.ok))
     el.note.textContent = 'ข้อมูลชุดนี้สร้างได้เฉพาะ QR เลือก QR หรือ QR + Barcode เพื่อสร้างรหัส';
@@ -267,6 +280,15 @@ function renderGenerate() {
 
 function extraColumns() {
   return (state.table[0] || []).map((_, c) => c).filter((c) => c !== state.col);
+}
+
+const MAX_FILES = 100;
+
+/** จำนวนไฟล์ที่จะดาวน์โหลด (1 = ไฟล์เดียว) ไม่เกินจำนวนแถว */
+function fileCount(rowCount) {
+  if (!el.split.checked) return 1;
+  const n = Math.min(MAX_FILES, Math.max(2, Math.floor(Number(el.splitCount.value)) || 2));
+  return Math.max(1, Math.min(n, rowCount));
 }
 
 function exportCount() {
@@ -294,19 +316,37 @@ async function download() {
   await new Promise((r) => setTimeout(r, 30)); // ให้ข้อความขึ้นก่อนเริ่มงานหนัก
   try {
     const rows = exportRows(exportData);
-    const wb = await buildWorkbook(
-      rows,
-      { extraHeaders, valueHeader, hasQr: s.type !== 'barcode', hasBarcode: s.type !== 'qr' },
-      (done, total) => (el.downloadText.textContent = `กำลังสร้างไฟล์ Excel… ${Math.round((done / total) * 80)}%`),
-    );
-    el.downloadText.textContent = 'กำลังบีบอัดไฟล์… 90%';
-    await new Promise((r) => setTimeout(r, 30));
-    const blob = await workbookBlob(wb);
-    const name = exportFileName();
-    saveAs(blob, name);
+    // แยกไฟล์: แบ่งแถวตามลำดับเท่า ๆ กัน สร้างทีละไฟล์ แล้วรวมเป็น .zip ไฟล์เดียว
+    const groups = splitRows(rows, fileCount(rows.length));
+    const opts = { extraHeaders, valueHeader, hasQr: s.type !== 'barcode', hasBarcode: s.type !== 'qr' };
+    const when = new Date();
+    const files = [];
+    for (let g = 0; g < groups.length; g++) {
+      const part = groups[g];
+      const label = groups.length > 1 ? `ไฟล์ ${g + 1}/${groups.length} ` : '';
+      const wb = await buildWorkbook(part, opts, (done, total) => {
+        el.downloadText.textContent = `กำลังสร้างไฟล์ Excel… ${label}${Math.round(((g + done / total) / groups.length) * 85)}%`;
+      });
+      el.downloadText.textContent = `กำลังบีบอัดไฟล์… ${label}${Math.round(((g + 1) / groups.length) * 85)}%`;
+      await new Promise((r) => setTimeout(r, 30));
+      const blob = await workbookBlob(wb);
+      const name = groups.length > 1 ? partFileName(when, g, groups.length, part[0].no, part.at(-1).no) : exportFileName(when);
+      files.push({ name, blob });
+    }
+    let name = files[0].name;
+    if (files.length > 1) {
+      el.downloadText.textContent = 'กำลังรวมเป็น .zip… 90%';
+      await new Promise((r) => setTimeout(r, 30));
+      const zip = await zipBlob(files, (p) => (el.downloadText.textContent = `กำลังรวมเป็น .zip… ${90 + Math.round(p / 10)}%`));
+      name = zipFileName(when);
+      saveAs(zip, name);
+    } else {
+      saveAs(files[0].blob, name);
+    }
     state.exporting = false;
     renderGenerate();
-    el.note.textContent = `ดาวน์โหลดแล้ว: ${name} (${fmt(rows.length)} แถว) ถ้าไม่เห็นไฟล์ ให้ดูในโฟลเดอร์ Downloads`;
+    const split = files.length > 1 ? ` แยกเป็น ${fmt(files.length)} ไฟล์` : '';
+    el.note.textContent = `ดาวน์โหลดแล้ว: ${name} (${fmt(rows.length)} แถว${split}) ถ้าไม่เห็นไฟล์ ให้ดูในโฟลเดอร์ Downloads`;
   } catch (err) {
     state.exporting = false;
     renderGenerate();
@@ -947,6 +987,17 @@ el.includeExtra.addEventListener('change', () => {
   saveSettings();
   renderGenerate();
 });
+el.split.addEventListener('change', () => {
+  saveSettings();
+  renderGenerate();
+});
+el.splitCount.addEventListener('input', renderGenerate);
+el.splitCount.addEventListener('change', () => {
+  // ปัดค่าที่พิมพ์ให้อยู่ในช่วง 2–100
+  el.splitCount.value = String(Math.min(MAX_FILES, Math.max(2, Math.floor(Number(el.splitCount.value)) || 2)));
+  saveSettings();
+  renderGenerate();
+});
 
 el.cancel.addEventListener('click', cancelGeneration);
 el.generationDialog.addEventListener('cancel', (e) => {
@@ -977,7 +1028,7 @@ el.viewer.addEventListener('click', (e) => {
 
 // ---------- ตั้งค่า (Slide-over Drawer + จำค่าในเครื่อง) ----------
 const SETTINGS_KEY = 'qr-barcode-settings-v1';
-const DEFAULTS = { type: 'both', size: 'medium', showText: true, mask: false, skip: true, includeExtra: true };
+const DEFAULTS = { type: 'both', size: 'medium', showText: true, mask: false, skip: true, includeExtra: true, split: false, splitCount: 2 };
 
 function saveSettings() {
   try {
@@ -991,6 +1042,8 @@ function saveSettings() {
         mask: s.mask,
         skip: s.skipProblems,
         includeExtra: el.includeExtra.checked,
+        split: el.split.checked,
+        splitCount: Number(el.splitCount.value) || 2,
       }),
     );
   } catch {
@@ -1007,6 +1060,8 @@ function applySettingsValues(v) {
   el.mask.checked = Boolean(v.mask);
   el.skip.checked = Boolean(v.skip);
   el.includeExtra.checked = Boolean(v.includeExtra);
+  el.split.checked = Boolean(v.split);
+  el.splitCount.value = String(Math.min(MAX_FILES, Math.max(2, Math.floor(Number(v.splitCount)) || 2)));
 }
 
 function loadSettings() {

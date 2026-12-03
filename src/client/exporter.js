@@ -1,5 +1,6 @@
 // สร้างไฟล์ .xlsx ที่ฝังรูป QR และ Barcode (ทำงานใน browser)
 import ExcelJS from 'exceljs';
+import JSZip from 'jszip';
 
 export const EXPORT_CREATOR = 'QR & Barcode Generator';
 export const EXPORT_SHEET_NAME = 'QR & Barcode';
@@ -10,8 +11,49 @@ const PT_PER_PX = 0.75; // ความสูงแถวเป็น point
 
 const pad2 = (n) => String(n).padStart(2, '0');
 
+const stamp = (d) =>
+  `qr-barcode_${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}_${pad2(d.getHours())}${pad2(d.getMinutes())}`;
+
 export function exportFileName(d = new Date()) {
-  return `qr-barcode_${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}_${pad2(d.getHours())}${pad2(d.getMinutes())}.xlsx`;
+  return `${stamp(d)}.xlsx`;
+}
+
+/** ชื่อไฟล์ย่อยเมื่อแยกไฟล์: เลขส่วนเติม 0 ให้เรียงถูก และบอกช่วงแถว เช่น _part01-of-12_rows1-500.xlsx */
+export function partFileName(d, index, count, firstRow, lastRow) {
+  const w = Math.max(2, String(count).length);
+  const p = (n) => String(n).padStart(w, '0');
+  return `${stamp(d)}_part${p(index + 1)}-of-${p(count)}_rows${firstRow}-${lastRow}.xlsx`;
+}
+
+export function zipFileName(d = new Date()) {
+  return `${stamp(d)}.zip`;
+}
+
+/** แบ่งแถวเป็น parts ส่วนเท่า ๆ กันตามลำดับ (ไม่เกินจำนวนแถว, ค่าผิด = ไฟล์เดียว) */
+export function splitRows(rows, parts) {
+  const n = Math.min(Math.max(1, Math.floor(parts) || 1), Math.max(1, rows.length));
+  if (n === 1) return [rows];
+  const out = [];
+  const base = Math.floor(rows.length / n);
+  const extra = rows.length % n; // ส่วนแรก ๆ ได้เพิ่มคนละ 1 แถว
+  let start = 0;
+  for (let i = 0; i < n; i++) {
+    const size = base + (i < extra ? 1 : 0);
+    out.push(rows.slice(start, start + size));
+    start += size;
+  }
+  return out;
+}
+
+/**
+ * รวมหลายไฟล์เป็น .zip ไฟล์เดียว (xlsx บีบอัดอยู่แล้ว จึงเก็บแบบไม่บีบซ้ำ เร็วกว่า)
+ * @param {{name:string, blob:Blob}[]} files
+ * @param {(percent:number)=>void} [onProgress]
+ */
+export async function zipBlob(files, onProgress) {
+  const zip = new JSZip();
+  for (const f of files) zip.file(f.name, f.blob);
+  return zip.generateAsync({ type: 'blob', compression: 'STORE', mimeType: 'application/zip' }, (m) => onProgress?.(m.percent));
 }
 
 /**

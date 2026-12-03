@@ -72,7 +72,7 @@ src/client/
   messages.js    ข้อความสถานะภาษาไทย
   codes.js       ขนาดสำเร็จรูป, การซ่อนบางส่วน (เหลือ 4 ตัวท้าย), ตัวเลือก Barcode
   generator.js   สร้างภาพ QR/Barcode (แบ่งเป็นช่วงไม่ให้ browser ค้าง)
-  exporter.js    สร้างไฟล์ .xlsx ด้วย ExcelJS
+  exporter.js    สร้างไฟล์ .xlsx ด้วย ExcelJS, แยกหลายไฟล์และรวมเป็น .zip (JSZip)
   report.js      รายการที่ต้องแก้ไข (คัดลอกไปวางใน Excel)
   importer.js    นำเข้าไฟล์ .xlsx / .csv / .txt (อ่านในเครื่อง, CSV ไทย Windows-874, ตัวเลขยาวไม่เป็น E+)
 scripts/

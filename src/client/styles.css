@@ -2470,6 +2470,22 @@ textarea {
   background: var(--bg);
 }
 
+/* จำนวนไฟล์เมื่อแยกไฟล์ (แถวในรายการสวิตช์ แต่ไม่ใช่ปุ่มกดทั้งแถว) */
+.split-count {
+  cursor: default;
+}
+
+.split-count:hover:not(.is-disabled) {
+  background: transparent;
+}
+
+.split-count__input {
+  width: 84px;
+  flex: none;
+  text-align: center;
+  font-family: var(--font-num);
+}
+
 .switch-row.is-disabled {
   opacity: 0.45;
   cursor: not-allowed;

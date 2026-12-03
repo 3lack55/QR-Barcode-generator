@@ -1,23 +1,53 @@
 # Design System — QR & Barcode Generator
 
 ## Visual Direction
-Modern SaaS Data Workbench (Stripe / Linear / Vercel caliber) for high-frequency desktop Excel verification and batch code generation. Full-viewport (`100dvh`) split application shell on desktop (`Top App Bar` + `38% Input Pane | 62% Verification Ledger` + `Sticky Bottom Command Dock`), gracefully stacking `1 → 2 → 3` on narrow viewports (`<= 960px`).
+A calm data workbench for checking pasted Excel data and generating codes in batches. On desktop it fills the viewport (`.app`, `100dvh`): a top bar above a split workbench (`.workbench`, input pane `minmax(340px, 38%)` | results pane). Before any data is entered, the workbench shows a single centered paste area (`.workbench.is-intro`). At `max-width: 960px` the panes stack in step order 1 → 2. Settings live in a slide-over drawer rather than on the page.
 
-## Color Tokens
-Strictly derived from the 5 palette colors (plus neutral `#000000`/`#ffffff` for readable ink and white ledger surface via `color-mix()`):
-- `#E3FDFD` (`--ice-mist`) — Main workbench background (`--bg`) and duplicate rule icon badge
-- `#CBF1F5` (`--aqua-tint`) — Sub-surfaces (`--surface-sub`), hover states, row count pill, and error badge fill
-- `#A6E3E9` (`--aqua-soft`) — Step pill numerals (`1`, `2`, `3`), selected option chips, valid status icon badge & preview tag, brand logo mark icon, and text selection
-- `#71C9CE` (`--aqua-primary`) — Base hue for borders, focus and secondary surfaces
-- `#F7D488` (`--accent`) — Primary actions, active filters and active segmented controls
+## Color Tokens (`:root` in `src/client/styles.css`)
+Near-white ground and slate ink, with one purple accent. Color is used only for actions, selection and status.
+
+| Token | Value | Use |
+|---|---|---|
+| `--bg` | `#f8f9fb` | Page background |
+| `--sheet` | `#ffffff` | Panes, table, top bar, drawer |
+| `--surface-sub` | `#f3f4f6` | Sub-surfaces |
+| `--hover` | `#f1f5f9` | Hover states |
+| `--ink` / `--ink-2` / `--ink-3` | `#0f172a` / `#475569` / `#64748b` | Text: primary / secondary / muted |
+| `--rule` / `--rule-strong` | `#e5e7eb` / `#d1d5db` | Borders and dividers |
+| `--accent` | `#5b42b0` | Primary buttons (`สร้างรหัส`, `ดาวน์โหลด Excel`), active filters, selected options |
+| `--accent-hover` / `--accent-active` | `#50369d` / `#412982` | Accent hover and pressed states |
+| `--accent-soft` / `--accent-border` | `#f3effc` / `#d5c7f2` | Soft accent fills and borders (chips, header toggle) |
+| `--danger` / `--danger-soft` | `#b91c1c` / `#fef2f2` | Errors, for example values Excel turned into E+ |
+
+Valid and duplicate rows use muted ink rather than green or orange.
+
+Radii: `--r-sm` 6px, `--r` 8px, `--r-lg` 10px. Shadows: `--shadow-xs` on controls. `--shadow-dock` is used only by the `.dock` style, and no element in the current HTML uses `.dock` (the actions sit in the top bar's `.dock__buttons`).
 
 ## Typography
-- **UI & Thai copy**: `'Anuphan', 'Leelawadee UI', 'Noto Sans Thai', system-ui, sans-serif` (self-hosted via `@fontsource/anuphan`)
-- **Numbers & input values**: `'Chakra Petch', 'Anuphan', system-ui, sans-serif` (`tabular-nums`, wrapping `.value` cells, self-hosted via `@fontsource/chakra-petch`)
-- **Thai diacritic safety**: Body `16px`, table cell `line-height: 1.65`, comfortable vertical padding in pills and rows.
+- **UI and Thai copy** (`--font-ui`): `'Anuphan', 'Leelawadee UI', 'Noto Sans Thai', system-ui, sans-serif`, self-hosted via `@fontsource/anuphan`.
+- **Numbers and values** (`--font-num`): `'Chakra Petch', 'Anuphan', system-ui, sans-serif`, self-hosted via `@fontsource/chakra-petch`. Used for the paste editor, gutter, row numbers and values.
+- **Thai diacritics**: keep generous line height and vertical padding in rows and pills.
 
 ## Core Components
-- **Top App Bar (`.topbar`)**: 54px bar with geometric QR/Barcode brand mark (`.brand-mark`) and local-only privacy pill (`.privacy-pill`).
-- **Paste Editor (`.paste-box`)**: Full-height flex textarea in left pane; `.gutter` auto-hides when empty and reveals row-synced status numbers on input.
-- **Verification Ledger (`.ledger-wrap`)**: Sticky header table filling the right pane; problem rows tinted subtly by severity without thick side borders; empty state features a live-styled preview strip and 2×2 validation rule grid.
-- **Bottom Command Dock (`.dock`)**: Full-width action dock uniting segmented controls (`.seg`), interactive toggle chips (`.chip-check`), progress bar (`.progress`), export summary, and primary Cobalt (`สร้างรหัส`) → Emerald (`ดาวน์โหลด Excel`) CTA swap.
+- **Top bar (`.topbar`)**: at least 54px tall, translucent with a blur where supported. Holds the brand mark (`.brand-mark`, also a home button) and the action area (`.dock__buttons`): the `ตั้งค่า` button with a summary badge, then `สร้างรหัส`, which becomes `ดาวน์โหลด Excel` once codes are generated. Both use the accent color.
+- **Input pane (`.pane--input`)**:
+  - A header-row toggle, a column picker, and a toolbar: import, find and replace (Ctrl+F), tidy spaces and remove blank lines, expand to full screen, clear.
+  - The paste editor (`.paste-box`) with a row-number gutter (`.gutter`) that is colored by status and marks the header row.
+  - An editor status line (`.editor-status`).
+  - The pane can expand to fill the workbench (`.is-expanded`).
+- **Results pane (`.pane--result`)**:
+  - Filters `ทั้งหมด`, `พร้อมสร้าง`, `ต้องแก้ไข`, plus a button to copy the rows that need fixing.
+  - Alerts and a status breakdown.
+  - A sticky-header table (`.ledger-wrap`) that becomes cards on small screens.
+  - Pagination (`.ledger-pagination`): 500 rows per page on desktop, 15 cards per page on mobile.
+  - Up and down jump buttons (`.page-jumps`).
+- **Settings drawer (`.drawer`)**: slides over from the side with a backdrop. Sections cover code type, size, barcode text and masking, duplicate skipping, extra columns, and splitting the download into several files (a switch plus a file-count row, `.split-count`) zipped into one `.zip`. The chosen settings are remembered in `localStorage`; pasted data is never stored.
+- **Dialogs**:
+  - `.generation-dialog`: progress for batch generation, including which 1,000-row batch is running, with a cancel button.
+  - `.viewer`: shows a code at full size.
+  - `.find-modal`: find and replace, with a preview of the changes.
+
+## Responsive and Input
+- Breakpoints: 960px (panes stack), 740px, 640px (table becomes cards, 16px inputs), 480px, 380px, and `max-height: 500px`.
+- `pointer: coarse`: larger touch targets.
+- Animation runs only under `prefers-reduced-motion: no-preference`, and is turned off under `reduce`.
