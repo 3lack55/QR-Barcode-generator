@@ -27,6 +27,9 @@ export function describeStatus(row) {
 }
 
 /** เหตุผลที่แถวนี้ได้แค่ QR ไม่มี Barcode (ว่าง = สร้าง Barcode ได้) */
+/** แถวลิงก์แผนที่ได้เฉพาะ QR: ใช้รูปแบบข้อความเดียวกับข้อความที่ใส่ใน Barcode ไม่ได้ */
+export const MAP_BARCODE_NOTE = 'สร้างได้เฉพาะ QR: ลิงก์แผนที่ใส่ใน Barcode ไม่ได้ ต้องสแกนด้วยกล้องมือถือเพื่อเปิด Google Maps';
+
 export function barcodeNote(check) {
   if (check.ok) return '';
   if (check.reason === 'nonascii') return 'สร้างได้เฉพาะ QR: Barcode ใส่ได้แค่ตัวอักษรอังกฤษ ตัวเลข และสัญลักษณ์ (ภาษาไทยใส่ไม่ได้)';

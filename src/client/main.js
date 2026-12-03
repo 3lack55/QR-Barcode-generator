@@ -1,6 +1,6 @@
 import { inputLineInfo } from './parser.js';
 import { STATUS } from './validator.js';
-import { describeStatus, barcodeNote } from './messages.js';
+import { describeStatus, barcodeNote, MAP_BARCODE_NOTE } from './messages.js';
 import { ICONS, hydrateIcons } from './icons.js';
 import { PRESETS, selectTargets } from './codes.js';
 import { validateMappedRows } from './maps.js';
@@ -846,7 +846,7 @@ function rowHtml(r, index, source, extraCols, wantBarcode) {
     title="${enabled ? 'ใช้พิกัดเป็นข้อความในแถวนี้' : 'ทำเป็นลิงก์แผนที่ในแถวนี้'}">${ICONS['map-pin']}</button>` : '';
   let qrOnly = '';
   if (wantBarcode && (ok || r.status === STATUS.DUPLICATE)) {
-    qrOnly = r.coordinates ? 'ลิงก์แผนที่สร้างได้เฉพาะ QR' : barcodeNote(r.barcode);
+    qrOnly = r.coordinates ? MAP_BARCODE_NOTE : barcodeNote(r.barcode);
   }
   const compactStatus = ok && !d.detail && !qrOnly && !hasMap;
   const value = hasMap ? `<div class="mapped-value">${mapButton}${valueHtml(r)}</div>` : valueHtml(r);
@@ -1015,7 +1015,8 @@ function render({ animateIntro = true } = {}) {
     .map((s) => `<span class="tally tally--${s}"><span class="mark mark--${s}">${ICONS[s] ?? ICONS.format}</span>${names[s]} ${fmt(counts[s])}</span>`);
   if (qrOnly) tallies.push(`<span class="tally"><span class="mark mark--info">${ICONS.info}</span>ได้เฉพาะ QR ${fmt(qrOnly)}</span>`);
   if (mapQrOnly) tallies.push(`<span class="tally"><span class="mark mark--info">${ICONS.info}</span>ลิงก์แผนที่ ${fmt(mapQrOnly)} แถวสร้างได้เฉพาะ QR</span>`);
-  if (!problem && valid && !(type === 'barcode' && qrOnly)) tallies.unshift(`<span class="tally tally--valid"><span class="mark mark--valid">${ICONS.valid}</span>ทุกแถวพร้อมสร้าง</span>`);
+  // เลือก Barcode อย่างเดียวแต่มีแถวที่ได้แค่ QR (ภาษาไทย/ยาว/ลิงก์แผนที่) = ยังไม่ใช่ทุกแถวพร้อม
+  if (!problem && valid && !(type === 'barcode' && (qrOnly || mapQrOnly))) tallies.unshift(`<span class="tally tally--valid"><span class="mark mark--valid">${ICONS.valid}</span>ทุกแถวพร้อมสร้าง</span>`);
   el.breakdown.innerHTML = tallies.join('');
 
   renderAlerts(counts);

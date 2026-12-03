@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { describeStatus, barcodeNote } from '../src/client/messages.js';
+import { describeStatus, barcodeNote, MAP_BARCODE_NOTE } from '../src/client/messages.js';
 
 describe('describeStatus', () => {
   it('valid', () => {
@@ -36,5 +36,12 @@ describe('barcodeNote', () => {
 
   it('explains long values make an unscannable barcode', () => {
     expect(barcodeNote({ ok: false, reason: 'long' })).toContain('80');
+  });
+});
+
+describe('MAP_BARCODE_NOTE', () => {
+  it('uses the same "QR only" wording as text that cannot go in a barcode', () => {
+    expect(MAP_BARCODE_NOTE.startsWith('สร้างได้เฉพาะ QR: ')).toBe(true);
+    expect(MAP_BARCODE_NOTE).toContain('ลิงก์แผนที่');
   });
 });
