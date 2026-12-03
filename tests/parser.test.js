@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseTable, guessColumn, hasHeaderRow, lineLabels } from '../src/client/parser.js';
+import { parseTable, guessColumn, hasHeaderRow, inputLineInfo, lineLabels } from '../src/client/parser.js';
 
 describe('parseTable', () => {
   it('splits Excel copy into rows by newline and columns by tab', () => {
@@ -25,6 +25,13 @@ describe('parseTable', () => {
       ['a', 'b', 'c'],
       ['d', '', ''],
     ]);
+  });
+
+  it('finds the widest row in a paste larger than the argument limit', () => {
+    const rows = parseTable('x\n'.repeat(150_000) + 'y\tz');
+    expect(rows).toHaveLength(150_001);
+    expect(rows[0]).toEqual(['x', '']);
+    expect(rows.at(-1)).toEqual(['y', 'z']);
   });
 
   it('reads Excel-quoted cells that contain newlines, tabs and quotes', () => {
@@ -98,6 +105,13 @@ describe('lineLabels', () => {
 
   it('counts the header as the first non-blank line', () => {
     expect(lineLabels('\nชื่อ\na', true)).toEqual(['', '', '1']);
+  });
+
+  it('keeps the header text and physical line offset for a virtual gutter', () => {
+    const lines = inputLineInfo('\n \t\nName\tCode\n' + 'item\n'.repeat(10), true);
+    expect(lines.header).toEqual({ index: 2, start: 4, end: 13, text: 'Name\tCode' });
+    expect(lines.labels.at(-2)).toBe('10');
+    expect(lines.digits).toBe(2);
   });
 
   it('handles Windows line endings', () => {

@@ -11,6 +11,7 @@ export function parseTable(text) {
   let row = [];
   let cell = '';
   let i = 0;
+  let width = 0;
   const s = String(text ?? '');
 
   const endCell = () => {
@@ -19,7 +20,10 @@ export function parseTable(text) {
   };
   const endRow = () => {
     endCell();
-    if (row.some((c) => c !== '')) rows.push(row);
+    if (row.some((c) => c !== '')) {
+      rows.push(row);
+      width = Math.max(width, row.length);
+    }
     row = [];
   };
 
@@ -50,7 +54,6 @@ export function parseTable(text) {
   }
   endRow();
 
-  const width = Math.max(0, ...rows.map((r) => r.length));
   return rows.map((r) => (r.length < width ? [...r, ...Array(width - r.length).fill('')] : r));
 }
 
@@ -59,18 +62,24 @@ export function parseTable(text) {
  * บรรทัดว่างและบรรทัดหัวตารางไม่มีเลข
  */
 export function lineLabels(text, hasHeader) {
+  return inputLineInfo(text, hasHeader).labels;
+}
+
+export function inputLineInfo(text, hasHeader) {
   let n = 0;
-  let headerPending = hasHeader;
-  return String(text ?? '')
-    .split('\n')
-    .map((line) => {
-      if (!line.replace(/[\t\r ]/g, '')) return '';
-      if (headerPending) {
-        headerPending = false;
-        return '';
-      }
-      return String(++n);
-    });
+  let offset = 0;
+  let header = null;
+  const labels = String(text ?? '').split('\n').map((line, index) => {
+    const start = offset;
+    offset += line.length + 1;
+    if (!/[^\t\r ]/.test(line)) return '';
+    if (hasHeader && !header) {
+      header = { index, start, end: start + line.length, text: line };
+      return '';
+    }
+    return String(++n);
+  });
+  return { labels, header, digits: String(n).length };
 }
 
 /** คอลัมน์เริ่มต้น: คอลัมน์แรกที่มีข้อมูล */

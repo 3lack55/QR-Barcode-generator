@@ -1,11 +1,13 @@
-import { parseTable, guessColumn, hasHeaderRow, lineLabels } from './parser.js';
+import { inputLineInfo } from './parser.js';
 import { STATUS } from './validator.js';
 import { describeStatus, barcodeNote } from './messages.js';
 import { ICONS, hydrateIcons } from './icons.js';
 import { PRESETS, selectTargets } from './codes.js';
-import { mapColumnsFromHeader, mapColumnsFromValues, detectMapRows, validateMappedRows } from './maps.js';
+import { validateMappedRows } from './maps.js';
+import { inspectInput } from './input-data.js';
 import { generateAll } from './generator.js';
 import ExportWorker from './export-worker.js?worker&inline';
+import InputWorker from './input-worker.js?worker&inline';
 import { isLineIosBrowser, lineExternalBrowserUrl, startExportDownload } from './download.js';
 import { problemsTsv } from './report.js';
 import { readImportFile, rowsToTsv } from './importer.js';
@@ -13,8 +15,10 @@ import { readImportFile, rowsToTsv } from './importer.js';
 const GENERATION_CHUNK_SIZE = 1000;
 const LARGE_BATCH_ROWS = 5000;
 const DESKTOP_RESULT_PAGE_SIZE = 500;
+const LARGE_DESKTOP_RESULT_PAGE_SIZE = 100;
 const MOBILE_RESULT_PAGE_SIZE = 15;
 const MAX_EXPORT_FILES = 100;
+const BACKGROUND_INPUT_LENGTH = 24_000;
 const mobileResults = window.matchMedia('(max-width: 640px)');
 const stackedWorkspace = window.matchMedia('(max-width: 960px)');
 
@@ -27,6 +31,8 @@ const el = {
   pasteHeaderText: $('paste-header-text'),
   pasteGutterHeader: $('paste-gutter-header'),
   gutter: $('gutter'),
+  gutterLines: $('gutter-lines'),
+  inputProgress: $('input-progress'),
   importBtn: $('btn-import'),
   importLabel: $('import-label'),
   emptyImport: $('empty-import'),
@@ -144,32 +150,120 @@ const escapeHtml = (s) =>
 // ---------- อ่านข้อมูล ----------
 
 let inputTimer = null;
+let freshInputPending = false;
+let inputTask = null;
+let inputLoading = false;
+let inputFailed = false;
+let lineInfo = inputLineInfo('', false);
 
-/** fresh = ข้อมูลชุดใหม่ → เลือกคอลัมน์และเดาหัวตารางใหม่ */
-function readInput({ fresh = false, layout } = {}) {
-  clearTimeout(inputTimer);
-  inputTimer = null;
-  state.table = parseTable(el.paste.value);
-  const width = state.table[0]?.length ?? 0;
-  if (fresh || state.col >= width) {
-    state.col = layout?.column ?? guessColumn(state.table);
-    state.hasHeader = Boolean(mapColumnsFromHeader(state.table[0])) || (layout?.hasHeader ?? hasHeaderRow(state.table, state.col));
-    state.manualMapSource = false;
-    state.mapOverrides.clear();
-  } else if (state.mapSource && (state.mapSource.column >= width || state.mapSource.longitude >= width)) {
-    state.manualMapSource = false;
-  }
-  validate();
-  renderOptions();
-  render();
-  renderGutter();
+function cancelInputTask() {
+  inputTask?.worker?.terminate();
+  inputTask = null;
 }
 
-let headerSelection = null;
+function setInputLoading(loading) {
+  inputLoading = loading;
+  el.inputProgress.hidden = !loading;
+  el.pasteBox.classList.toggle('is-checking', loading);
+  el.result.setAttribute('aria-busy', String(loading));
+  for (const control of [el.result, el.resultActions, el.options, el.wrapHasHeader, el.mapColumns, el.mapMode, $('btn-find'), $('btn-trim')]) {
+    control.inert = loading || inputFailed;
+  }
+  if (loading) {
+    el.pasteBox.classList.add('has-data');
+    el.clear.hidden = false;
+    renderGenerate();
+  }
+}
+
+function finishInput(snapshot, pasteEdit) {
+  cancelInputTask();
+  inputFailed = !snapshot;
+  invalidateCodes();
+  state.imageCache = null;
+  if (pasteEdit) {
+    el.paste.value = pasteEdit.text;
+    el.paste.setSelectionRange(pasteEdit.caret, pasteEdit.caret);
+  }
+  if (!snapshot) {
+    setInputLoading(false);
+    el.importError.textContent = 'ตรวจข้อมูลไม่สำเร็จ ลองวางข้อมูลอีกครั้ง';
+    el.importError.hidden = false;
+    renderGenerate();
+    return;
+  }
+  const { lines, ...data } = snapshot;
+  Object.assign(state, data);
+  lineInfo = lines;
+  state.resultPage = 0;
+  const wasLoading = inputLoading;
+  setInputLoading(false);
+  renderOptions();
+  render({ animateIntro: !wasLoading });
+  renderGutter({ deferred: wasLoading });
+}
+
+/** fresh = ข้อมูลชุดใหม่ → เลือกคอลัมน์และเดาหัวตารางใหม่ */
+function readInput({ fresh = freshInputPending, layout, pasteEdit } = {}) {
+  clearTimeout(inputTimer);
+  inputTimer = null;
+  freshInputPending = false;
+  cancelInputTask();
+  const payload = {
+    text: pasteEdit?.text ?? el.paste.value,
+    fresh,
+    layout,
+    column: state.col,
+    hasHeader: state.hasHeader,
+    manualSource: state.manualMapSource ? state.mapSource : null,
+    mapsEnabled: state.mapsEnabled,
+    overrides: Array.from(state.mapOverrides, ([index, enabled]) => [index, enabled, state.mapRows[index]?.link]),
+  };
+  if (payload.text.length < BACKGROUND_INPUT_LENGTH) {
+    finishInput(inspectInput(payload), pasteEdit);
+    return;
+  }
+
+  setInputLoading(true);
+  const task = { worker: null, fresh };
+  inputTask = task;
+  const fallback = () => {
+    if (inputTask !== task) return;
+    task.worker?.terminate();
+    task.worker = null;
+    requestAnimationFrame(() => setTimeout(() => {
+      if (inputTask !== task) return;
+      let snapshot;
+      try {
+        snapshot = inspectInput(payload);
+      } catch {
+        snapshot = null;
+      }
+      finishInput(snapshot, pasteEdit);
+    }, 0));
+  };
+  try {
+    const worker = new InputWorker();
+    task.worker = worker;
+    worker.onmessage = ({ data }) => {
+      if (inputTask === task) finishInput(data, pasteEdit);
+    };
+    worker.onerror = fallback;
+    worker.onmessageerror = fallback;
+    worker.postMessage(payload);
+  } catch {
+    fallback();
+  }
+}
+
+let gutterMetrics = { height: 24, padding: 0 };
+let gutterRange = '';
 
 function updatePasteHeaderPreview() {
+  if (inputLoading) return;
   const { scrollTop, scrollLeft } = el.paste;
-  const pinned = headerSelection && scrollTop > el.gutter.querySelector('.g--header').offsetTop;
+  const headerSelection = lineInfo.labels.length > 1 ? lineInfo.header : null;
+  const pinned = headerSelection && scrollTop > headerSelection.index * gutterMetrics.height + gutterMetrics.padding;
   const editingHeader = headerSelection && el.paste.matches(':focus') &&
     el.paste.selectionStart <= headerSelection.end && el.paste.selectionEnd >= headerSelection.start;
   el.pasteHeaderPreview.hidden = !headerSelection || (editingHeader && !pinned);
@@ -182,40 +276,59 @@ function updatePasteHeaderPreview() {
 }
 
 // เลขแถวข้างกล่องวางข้อมูล: ตรงกับเลข "แถว" ในตาราง และมีสีตามสถานะของแถวนั้น
-function renderGutter() {
+function renderGutter({ deferred = false } = {}) {
   el.pasteBox.classList.toggle('has-data', Boolean(el.paste.value));
-  const rawLines = el.paste.value.split('\n');
-  const headerIdx = state.hasHeader ? rawLines.findIndex((line) => line.replace(/[\t\r ]/g, '') !== '') : -1;
+  const headerIdx = lineInfo.header?.index ?? -1;
   el.pasteBox.classList.toggle('header-on-first-line', headerIdx === 0);
   el.paste.classList.toggle('has-header', headerIdx >= 0);
-  const onlyHeader = headerIdx === 0 && rawLines.length === 1;
+  const onlyHeader = headerIdx === 0 && lineInfo.labels.length === 1;
   el.paste.classList.toggle('header-only', onlyHeader);
-  headerSelection = null;
-  if (headerIdx >= 0) {
-    el.pasteBox.style.setProperty('--header-line-index', headerIdx);
-    if (!onlyHeader) {
-      const header = rawLines[headerIdx];
-      const start = rawLines.slice(0, headerIdx).reduce((offset, line) => offset + line.length + 1, 0);
-      headerSelection = { start, end: start + header.length };
-      el.pasteHeaderText.textContent = header;
-    }
-  }
-  if (!headerSelection) el.pasteHeaderText.textContent = '';
+  el.pasteBox.style.setProperty('--header-line-index', Math.max(0, headerIdx));
+  el.pasteHeaderText.textContent = onlyHeader ? '' : (lineInfo.header?.text ?? '');
+  el.gutter.style.setProperty('--gutter-digits', lineInfo.digits);
+  gutterRange = '';
+  if (deferred) queueGutterResize();
+  else resizeGutter();
+}
 
-  let digits = 1;
-  el.gutter.innerHTML = lineLabels(el.paste.value, state.hasHeader)
-    .map((label, i) => {
-      if (i === headerIdx) return '<span class="g--header">หัว</span>';
+let gutterResizeFrame = null;
+
+function queueGutterResize() {
+  if (gutterResizeFrame !== null) return;
+  gutterResizeFrame = requestAnimationFrame(() => {
+    gutterResizeFrame = null;
+    resizeGutter();
+  });
+}
+
+function resizeGutter() {
+  if (inputLoading) return;
+  const style = getComputedStyle(el.paste);
+  gutterMetrics = { height: parseFloat(style.lineHeight) || 24, padding: parseFloat(style.paddingTop) || 0 };
+  renderGutterViewport();
+  updatePasteHeaderPreview();
+}
+
+function renderGutterViewport() {
+  if (inputLoading) return;
+  const { scrollTop, clientHeight } = el.paste;
+  const { height, padding } = gutterMetrics;
+  const { labels, header } = lineInfo;
+  const first = Math.min(labels.length, Math.max(0, Math.floor((scrollTop - padding) / height) - 2));
+  const last = Math.min(labels.length, Math.ceil((scrollTop + clientHeight - padding) / height) + 2);
+  el.gutterLines.style.transform = `translateY(${first * height - scrollTop}px)`;
+  const range = `${first}:${last}`;
+  if (gutterRange === range) return;
+  gutterRange = range;
+  el.gutterLines.innerHTML = labels.slice(first, last)
+    .map((label, index) => {
+      if (first + index === header?.index) return '<span class="g--header">หัว</span>';
       if (!label) return '<span></span>';
-      digits = label.length;
       const status = state.results[Number(label) - 1]?.status;
       const cls = status && status !== STATUS.VALID ? ` class="g--${status}"` : '';
       return `<span${cls}>${label}</span>`;
     })
     .join('');
-  el.gutter.style.setProperty('--gutter-digits', digits);
-  el.gutter.scrollTop = el.paste.scrollTop;
-  updatePasteHeaderPreview();
 }
 
 function dataRows() {
@@ -224,6 +337,10 @@ function dataRows() {
 
 function totalDataRows() {
   return Math.max(0, state.table.length - (state.hasHeader ? 1 : 0));
+}
+
+function desktopResultPageSize() {
+  return totalDataRows() > LARGE_BATCH_ROWS ? LARGE_DESKTOP_RESULT_PAGE_SIZE : DESKTOP_RESULT_PAGE_SIZE;
 }
 
 function columnName(c) {
@@ -247,26 +364,14 @@ function mapSelection() {
 
 function applyMapSelection(rows = dataRows()) {
   state.results = validateMappedRows(rows, state.col, state.mapRows, isMapEnabled);
+  invalidateCodes();
+}
+
+function invalidateCodes() {
   cancelGeneration();
   state.codes = null;
   state.codesFor = null;
   el.generationError.hidden = true;
-}
-
-function validate() {
-  const rows = dataRows();
-  if (!state.manualMapSource) {
-    const header = state.hasHeader ? mapColumnsFromHeader(state.table[0]) : null;
-    state.mapSource = header ?? mapColumnsFromValues(rows, state.col);
-  }
-  const detected = detectMapRows(rows, state.col, state.mapSource);
-  for (const index of state.mapOverrides.keys()) {
-    if (state.mapRows[index]?.link !== detected[index]?.link) state.mapOverrides.delete(index);
-  }
-  state.mapRows = detected;
-  applyMapSelection(rows);
-  state.resultPage = 0;
-  state.imageCache = null;
 }
 
 // ---------- ตั้งค่าและสร้างรหัส ----------
@@ -288,6 +393,16 @@ function targets() {
 }
 
 function renderGenerate() {
+  if (inputLoading || inputFailed) {
+    el.topbarAction.hidden = false;
+    el.generate.hidden = false;
+    el.generate.disabled = true;
+    el.generate.setAttribute('aria-busy', String(inputLoading));
+    el.generate.textContent = inputLoading ? 'กำลังตรวจข้อมูล…' : 'ตรวจข้อมูลไม่สำเร็จ';
+    el.download.hidden = true;
+    el.download.disabled = true;
+    return;
+  }
   const s = settings();
   const duplicates = state.results.filter((r) => r.status === STATUS.DUPLICATE).length;
   el.wrapSkip.hidden = duplicates === 0;
@@ -362,7 +477,7 @@ function renderExportOptions() {
 
 function openExportOptions() {
   if (inputTimer !== null) readInput();
-  if (!state.codes || state.job || state.exportWorker || el.importBtn.disabled || el.exportDialog.open) return;
+  if (inputLoading || inputFailed || !state.codes || state.job || state.exportWorker || el.importBtn.disabled || el.exportDialog.open) return;
   if (isLineIosBrowser()) {
     showLineDownloadHelp();
     return;
@@ -420,7 +535,7 @@ function showLineDownloadHelp() {
 }
 
 function download(parts) {
-  if (!state.codes || state.job || state.exportWorker) return;
+  if (inputLoading || inputFailed || !state.codes || state.job || state.exportWorker) return;
   const s = state.codesFor;
   const extraCols = exportExtraColumns();
   const exportData = {
@@ -502,7 +617,8 @@ function cancelGeneration() {
 
 async function generate(trigger = document.activeElement) {
   if (state.job || state.exportWorker || el.importBtn.disabled) return;
-  if (inputTimer !== null) readInput({ fresh: state.table.length === 0 });
+  if (inputTimer !== null) readInput();
+  if (inputLoading || inputFailed) return;
   const s = settings();
   const list = targets();
   if (!list.length) {
@@ -750,9 +866,9 @@ function showResults(hasData) {
   };
 }
 
-function render() {
+function render({ animateIntro = true } = {}) {
   const has = state.table.length > 0;
-  const start = has && el.workbench.classList.contains('is-intro') &&
+  const start = animateIntro && has && el.workbench.classList.contains('is-intro') &&
     !window.matchMedia('(prefers-reduced-motion: reduce)').matches
     ? el.pasteBox.getBoundingClientRect()
     : null;
@@ -851,7 +967,7 @@ function renderResultRows(extraCols = extraColumns(), wantBarcode = settings().t
       matching.push(index);
     }
   });
-  const pageSize = mobileResults.matches ? MOBILE_RESULT_PAGE_SIZE : DESKTOP_RESULT_PAGE_SIZE;
+  const pageSize = mobileResults.matches ? MOBILE_RESULT_PAGE_SIZE : desktopResultPageSize();
   const pageCount = Math.max(1, Math.ceil(matching.length / pageSize));
   state.resultPage = Math.max(0, Math.min(state.resultPage, pageCount - 1));
   const start = state.resultPage * pageSize;
@@ -879,44 +995,63 @@ function renderResultRows(extraCols = extraColumns(), wantBarcode = settings().t
 
 // ---------- เหตุการณ์ ----------
 
+function resetInputSource() {
+  state.undoText = null;
+  state.importedFrom = null;
+  el.importError.hidden = true;
+}
+
 el.paste.addEventListener('input', (e) => {
   clearTimeout(inputTimer);
-  state.undoText = null;
-  state.importedFrom = null; // แก้ข้อความเองแล้ว ไม่ได้ตรงกับไฟล์อีกต่อไป
-  el.importError.hidden = true;
-  renderGutter(); // ให้เลขแถวตามบรรทัดทันทีขณะพิมพ์
-  const fresh = e.inputType === 'insertFromPaste' || state.table.length === 0;
-  // วางข้อมูล = ตรวจทันที, พิมพ์แก้ = รอให้หยุดพิมพ์ก่อน
-  if (e.inputType === 'insertFromPaste') readInput({ fresh });
-  else inputTimer = setTimeout(() => readInput({ fresh }), 250);
-});
-
-document.addEventListener('paste', (e) => {
-  if (e.defaultPrevented || !el.workbench.classList.contains('is-intro') || app.inert || findModal.open) return;
-  if (e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable]')) return;
-
-  const text = e.clipboardData?.getData('text/plain');
-  if (!text) return;
-
-  e.preventDefault();
-  el.paste.focus({ preventScroll: true });
-  el.paste.setRangeText(text, el.paste.selectionStart, el.paste.selectionEnd, 'end');
-  el.paste.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertFromPaste' }));
-});
-
-function refreshInputResults() {
-  if (inputTimer !== null) {
+  const fromPaste = e.inputType === 'insertFromPaste';
+  freshInputPending ||= fromPaste || state.table.length === 0 || Boolean(inputTask?.fresh);
+  cancelInputTask();
+  resetInputSource();
+  if (fromPaste) {
     readInput();
     return;
   }
-  validate();
-  renderOptions();
-  render();
-  renderGutter();
+  if (inputLoading || el.paste.value.length >= BACKGROUND_INPUT_LENGTH) setInputLoading(true);
+  else {
+    lineInfo = inputLineInfo(el.paste.value, state.hasHeader);
+    renderGutter();
+  }
+  inputTimer = setTimeout(readInput, 250);
+});
+
+document.addEventListener('paste', (e) => {
+  if (e.defaultPrevented || app.inert || findModal.open) return;
+  const inEditor = e.target === el.paste;
+  if (!inEditor && (!el.workbench.classList.contains('is-intro') ||
+    (e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable]')))) return;
+
+  const text = e.clipboardData?.getData('text/plain');
+  if (!text) return;
+  const { value, selectionStart, selectionEnd } = el.paste;
+  const nextLength = value.length - (selectionEnd - selectionStart) + text.length;
+  if (inEditor && nextLength < BACKGROUND_INPUT_LENGTH) return;
+
+  e.preventDefault();
+  el.paste.focus({ preventScroll: true });
+  if (nextLength < BACKGROUND_INPUT_LENGTH) {
+    el.paste.setRangeText(text, selectionStart, selectionEnd, 'end');
+    el.paste.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertFromPaste' }));
+    return;
+  }
+
+  const normalized = text.replace(/\r\n?/g, '\n');
+  const nextText = value.slice(0, selectionStart) + normalized + value.slice(selectionEnd);
+  resetInputSource();
+  readInput({ fresh: true, pasteEdit: { text: nextText, caret: selectionStart + normalized.length } });
+});
+
+function refreshInputResults() {
+  readInput();
 }
 
 el.mapMode.addEventListener('click', () => {
   if (inputTimer !== null) readInput();
+  if (inputLoading || inputFailed) return;
   const { total, enabled } = mapSelection();
   if (!total) return;
   state.mapsEnabled = enabled < total;
@@ -956,14 +1091,14 @@ el.hasHeader.addEventListener('change', () => {
 });
 
 el.paste.addEventListener('scroll', () => {
-  el.gutter.scrollTop = el.paste.scrollTop;
+  renderGutterViewport();
   updatePasteHeaderPreview();
 });
 
 el.paste.addEventListener('selectionchange', updatePasteHeaderPreview);
 el.paste.addEventListener('focus', updatePasteHeaderPreview);
 el.paste.addEventListener('blur', updatePasteHeaderPreview);
-new ResizeObserver(updatePasteHeaderPreview).observe(el.paste);
+new ResizeObserver(queueGutterResize).observe(el.paste);
 
 el.filters.forEach((b) =>
   b.addEventListener('click', () => {
@@ -985,8 +1120,9 @@ el.ledgerPrev.addEventListener('click', () => changeResultPage(-1));
 el.ledgerNext.addEventListener('click', () => changeResultPage(1));
 mobileResults.addEventListener('change', () => {
   if (!state.table.length) return;
-  const previousSize = mobileResults.matches ? DESKTOP_RESULT_PAGE_SIZE : MOBILE_RESULT_PAGE_SIZE;
-  const nextSize = mobileResults.matches ? MOBILE_RESULT_PAGE_SIZE : DESKTOP_RESULT_PAGE_SIZE;
+  const desktopSize = desktopResultPageSize();
+  const previousSize = mobileResults.matches ? desktopSize : MOBILE_RESULT_PAGE_SIZE;
+  const nextSize = mobileResults.matches ? MOBILE_RESULT_PAGE_SIZE : desktopSize;
   state.resultPage = Math.floor(state.resultPage * previousSize / nextSize);
   renderResultRows();
 });
@@ -1017,7 +1153,7 @@ for (const button of [jumpUp, jumpDown]) {
 
 window.addEventListener('scroll', updatePageJumps, { passive: true });
 stackedWorkspace.addEventListener('change', updatePageJumps);
-new ResizeObserver(updatePageJumps).observe(el.workbench);
+new ResizeObserver(() => requestAnimationFrame(updatePageJumps)).observe(el.workbench);
 
 const topbar = document.querySelector('.topbar');
 let lastTopbarScroll = 0;
@@ -1038,7 +1174,9 @@ function updateTopbarOnScroll() {
 window.addEventListener('scroll', updateTopbarOnScroll, { passive: true });
 stackedWorkspace.addEventListener('change', updateTopbarOnScroll);
 new ResizeObserver(() => {
-  document.documentElement.style.setProperty('--topbar-height', `${topbar.offsetHeight}px`);
+  requestAnimationFrame(() => {
+    document.documentElement.style.setProperty('--topbar-height', `${topbar.offsetHeight}px`);
+  });
 }).observe(topbar);
 
 // ---------- นำเข้าไฟล์ (อ่านในเครื่อง ไม่ส่งไฟล์ไปที่ใด) ----------
@@ -1551,6 +1689,7 @@ function renderFindState() {
 }
 
 function openFind() {
+  if (inputLoading || inputFailed) return;
   findDone.hidden = true;
   replaceUndoText = null;
   if (!findModal.open) findModal.showModal();

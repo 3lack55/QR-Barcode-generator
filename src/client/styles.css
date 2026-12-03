@@ -1299,6 +1299,7 @@ textarea {
 
 .gutter {
   display: none;
+  position: relative;
   contain: size;
   inline-size: max(3.3em, calc(var(--gutter-digits, 1) * 1ch + 21px));
   padding: var(--editor-padding-top) 10px 48px 8px;
@@ -1312,6 +1313,12 @@ textarea {
   text-align: right;
   font-variant-numeric: tabular-nums;
   user-select: none;
+}
+
+.gutter__lines {
+  position: absolute;
+  inset-block-start: var(--editor-padding-top);
+  inset-inline: 8px 10px;
 }
 
 .gutter span {
@@ -1334,6 +1341,10 @@ textarea {
 
 .paste-box.has-data .gutter {
   display: block;
+}
+
+.paste-box.is-checking :is(.gutter__lines, .paste-header-preview, .paste-gutter-header) {
+  visibility: hidden;
 }
 
 .gutter .g--toolong,
@@ -2933,7 +2944,8 @@ html:has(.generation-dialog[open], .export-dialog[open]) {
   white-space: nowrap;
 }
 
-.export-toast {
+.export-toast,
+.input-progress {
   position: fixed;
   inset-block-start: calc(env(safe-area-inset-top, 0px) + 8px);
   inset-inline: 12px;
@@ -2948,6 +2960,38 @@ html:has(.generation-dialog[open], .export-dialog[open]) {
   border-radius: 12px;
   background: var(--sheet);
   box-shadow: 0 8px 24px rgb(15 23 42 / 0.16);
+}
+
+.input-progress {
+  display: block;
+  pointer-events: none;
+  font-size: 0.875rem;
+}
+
+.export-toast:not([hidden]) + .input-progress {
+  inset-block-start: auto;
+  inset-block-end: calc(env(safe-area-inset-bottom, 0px) + 12px);
+}
+
+.input-progress .input-progress__track {
+  height: 4px;
+  margin-block-start: 8px;
+}
+
+.input-progress__track span {
+  width: 35%;
+  transform: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .input-progress__track span {
+    animation: input-progress-slide 1.3s ease-in-out infinite alternate;
+  }
+}
+
+@keyframes input-progress-slide {
+  from { transform: translateX(0); }
+  to { transform: translateX(185%); }
 }
 
 .export-toast__body {

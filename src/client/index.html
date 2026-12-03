@@ -68,6 +68,11 @@
         <button type="button" class="btn btn--secondary btn--sm" id="export-action">ยกเลิก</button>
       </div>
 
+      <div class="input-progress" id="input-progress" hidden>
+        <div role="status">กำลังตรวจข้อมูล…</div>
+        <div class="progress__bar input-progress__track" aria-hidden="true"><span></span></div>
+      </div>
+
       <main class="workbench is-intro" id="workbench">
         <section class="pane pane--input" id="pane-input" aria-labelledby="step-paste">
           <div class="pane__head">
@@ -166,7 +171,7 @@
               </details>
 
               <div class="paste-box" id="paste-box">
-                <div class="gutter" id="gutter" aria-hidden="true"></div>
+                <div class="gutter" id="gutter" aria-hidden="true"><div class="gutter__lines" id="gutter-lines"></div></div>
                 <textarea
                   id="paste"
                   class="paste"
