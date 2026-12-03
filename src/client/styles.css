@@ -865,7 +865,6 @@ textarea {
 
 @container (max-width: 340px) {
   .paste-tools .map-mode {
-    order: 1;
     width: 100%;
   }
 }

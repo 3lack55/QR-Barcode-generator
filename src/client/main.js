@@ -760,7 +760,10 @@ function render() {
   const showIntro = !state.hasUsedWorkspace;
   el.workbench.classList.toggle('is-intro', showIntro);
   const importContainer = showIntro ? el.emptyImport : el.pasteTools;
-  if (el.importBtn.parentElement !== importContainer) importContainer.prepend(el.importBtn);
+  if (el.importBtn.parentElement !== importContainer) {
+    if (showIntro) importContainer.prepend(el.importBtn);
+    else el.mapMode.after(el.importBtn);
+  }
   el.paste.classList.toggle('has-data', has);
   showResults(has);
   el.resultActions.hidden = !has;
