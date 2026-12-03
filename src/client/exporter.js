@@ -52,7 +52,7 @@ export function splitRows(rows, parts) {
  */
 export async function zipBlob(files, onProgress) {
   const zip = new JSZip();
-  for (const f of files) zip.file(f.name, f.blob);
+  for (const f of files) zip.file(f.name, f.blob.arrayBuffer());
   return zip.generateAsync({ type: 'blob', compression: 'STORE', mimeType: 'application/zip' }, (m) => onProgress?.(m.percent));
 }
 

@@ -7,7 +7,7 @@ export const CSP = [
   "form-action 'none'",
   "object-src 'none'",
   "frame-src 'none'",
-  "worker-src 'none'",
+  'worker-src blob:', // ใช้ worker จากโค้ดที่ฝังในหน้าเพื่อสร้าง Excel ในเครื่อง
   "base-uri 'none'",
   'img-src data: blob:',
   'font-src data:',
