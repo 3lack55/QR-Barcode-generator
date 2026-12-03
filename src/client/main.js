@@ -76,6 +76,12 @@ const el = {
   wrapIncludeExtra: $('wrap-include-extra'),
   includeExtra: $('include-extra'),
   includeExtraText: $('include-extra-text'),
+  exportDialog: $('export-dialog'),
+  exportForm: $('export-form'),
+  exportRowCount: $('export-row-count'),
+  exportSingle: $('export-single'),
+  exportSplitDescription: $('export-split-description'),
+  exportSubmit: $('export-submit'),
   split: $('split'),
   splitCount: $('split-count'),
   wrapSplitCount: $('wrap-split-count'),
@@ -253,19 +259,16 @@ function renderGenerate() {
   el.generate.hidden = ready;
   el.download.hidden = !ready;
   el.generate.disabled = busy || Boolean(state.exportWorker) || el.importBtn.disabled || n === 0;
-  el.download.disabled = busy || Boolean(state.exportWorker);
+  el.download.disabled = busy || Boolean(state.exportWorker) || el.importBtn.disabled;
   el.generate.setAttribute('aria-busy', String(busy));
   el.download.setAttribute('aria-busy', String(busy));
   const typeLabel = { both: 'QR + Barcode', qr: 'QR', barcode: 'Barcode' }[s.type];
   const downloadRows = ready ? exportCount() : s.skipProblems ? n : state.results.length;
-  const files = exportFileCount(downloadRows, appliedSettings);
-  $('settings-badge').textContent = `${typeLabel} · ${s.preset.label}${files > 1 ? ` · ${fmt(files)} ไฟล์` : ''}`;
+  $('settings-badge').textContent = `${typeLabel} · ${s.preset.label}`;
   if (busy) return;
 
   el.generate.textContent = `สร้างรหัส ${fmt(n)} รายการ`;
-  el.downloadText.textContent = files > 1
-    ? `ดาวน์โหลด ${fmt(files)} ไฟล์ .zip (${fmt(downloadRows)} แถว)`
-    : `ดาวน์โหลด Excel (${fmt(downloadRows)} แถว)`;
+  el.downloadText.textContent = `ดาวน์โหลด Excel (${fmt(downloadRows)} แถว)`;
   if (!state.table.length) el.note.textContent = 'วางข้อมูลก่อน แล้วปุ่มนี้จะใช้ได้';
   else if (n === 0 && s.type === 'barcode' && state.results.some(r => r.status === STATUS.VALID && !r.barcode.ok))
     el.note.textContent = 'ข้อมูลชุดนี้สร้างได้เฉพาะ QR เลือก QR หรือ QR + Barcode เพื่อสร้างรหัส';
@@ -282,12 +285,39 @@ function exportCount() {
   return state.codesFor.skipProblems ? state.codes.size : state.results.length;
 }
 
-function normalizeSplitCount(value) {
-  return Math.min(MAX_EXPORT_FILES, Math.max(2, Math.floor(Number(value)) || 2));
+function normalizeSplitCount(value, limit = MAX_EXPORT_FILES) {
+  return Math.min(limit, Math.max(2, Math.floor(Number(value)) || 2));
 }
 
-function exportFileCount(rowCount, { split, splitCount }) {
-  return split ? Math.max(1, Math.min(splitCount, rowCount)) : 1;
+function renderExportOptions() {
+  const split = el.split.checked;
+  el.wrapSplitCount.hidden = !split;
+  el.splitCount.disabled = !split;
+  el.exportSubmit.textContent = split ? 'ดาวน์โหลด ZIP' : 'ดาวน์โหลด Excel';
+  if (split) {
+    const parts = normalizeSplitCount(el.splitCount.value, Number(el.splitCount.max));
+    el.splitCountHint.textContent = `ไฟล์ละประมาณ ${fmt(Math.ceil(exportCount() / parts))} แถว`;
+  }
+}
+
+function openExportOptions() {
+  if (inputTimer !== null) readInput();
+  if (!state.codes || state.job || state.exportWorker || el.importBtn.disabled || el.exportDialog.open) return;
+
+  const rows = exportCount();
+  const limit = Math.min(MAX_EXPORT_FILES, rows);
+  el.exportRowCount.textContent = `${fmt(rows)} แถว`;
+  el.split.disabled = limit < 2;
+  el.exportSplitDescription.textContent = el.split.disabled
+    ? 'ต้องมีอย่างน้อย 2 แถว'
+    : 'รวมไฟล์ Excel ไว้ใน ZIP เดียว';
+  el.split.checked = !el.split.disabled && exportPreference.split;
+  el.exportSingle.checked = !el.split.checked;
+  el.splitCount.max = String(Math.max(2, limit));
+  el.splitCount.value = String(normalizeSplitCount(exportPreference.splitCount, Number(el.splitCount.max)));
+  renderExportOptions();
+  el.exportDialog.showModal();
+  (el.split.checked ? el.split : el.exportSingle).focus({ preventScroll: true });
 }
 
 function updateExportProgress(percent, phase = 'build', part = 1, parts = 1) {
@@ -313,7 +343,7 @@ function finishExport(message) {
   renderGenerate();
 }
 
-function download() {
+function download(parts) {
   if (!state.codes || state.job || state.exportWorker) return;
   const s = state.codesFor;
   const extraCols = extraColumns();
@@ -364,7 +394,7 @@ function download() {
     };
     worker.postMessage({
       exportData,
-      parts: exportFileCount(exportCount(), appliedSettings),
+      parts,
       options: { extraHeaders, valueHeader, hasQr: s.type !== 'barcode', hasBarcode: s.type !== 'qr' },
     });
     renderGenerate();
@@ -994,7 +1024,21 @@ $('btn-copy-problems').addEventListener('click', async () => {
 });
 
 el.generate.addEventListener('click', () => generate(el.generate));
-el.download.addEventListener('click', download);
+el.download.addEventListener('click', openExportOptions);
+el.exportForm.addEventListener('input', renderExportOptions);
+el.exportForm.addEventListener('submit', (e) => {
+  e.preventDefault();
+  if (!el.exportDialog.open) return;
+  const split = el.split.checked && !el.split.disabled;
+  exportPreference = {
+    split,
+    splitCount: split ? normalizeSplitCount(el.splitCount.value, Number(el.splitCount.max)) : exportPreference.splitCount,
+  };
+  saveSettings();
+  el.exportDialog.close();
+  download(split ? exportPreference.splitCount : 1);
+});
+$('export-options-cancel').addEventListener('click', () => el.exportDialog.close());
 el.exportAction.addEventListener('click', () => {
   if (state.exportWorker) {
     finishExport('ยกเลิกการสร้างไฟล์ Excel แล้ว');
@@ -1035,12 +1079,13 @@ el.viewer.addEventListener('click', (e) => {
 
 // ---------- ตั้งค่า (Slide-over Drawer + จำค่าในเครื่อง) ----------
 const SETTINGS_KEY = 'qr-barcode-settings-v1';
-const DEFAULTS = { type: 'both', size: 'medium', showText: true, mask: false, skip: true, includeExtra: true, split: false, splitCount: 2 };
+const DEFAULTS = { type: 'both', size: 'medium', showText: true, mask: false, skip: true, includeExtra: true };
 let appliedSettings = DEFAULTS;
+let exportPreference = { split: false, splitCount: 2 };
 
 function saveSettings() {
   try {
-    localStorage.setItem(SETTINGS_KEY, JSON.stringify(appliedSettings));
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ ...appliedSettings, ...exportPreference }));
   } catch {
     // sandboxed iframe อาจไม่ให้ใช้ localStorage
   }
@@ -1054,8 +1099,6 @@ function readSettingsValues() {
     mask: el.mask.checked,
     skip: el.skip.checked,
     includeExtra: el.includeExtra.checked,
-    split: el.split.checked,
-    splitCount: normalizeSplitCount(el.splitCount.value),
   };
 }
 
@@ -1068,15 +1111,15 @@ function applySettingsValues(v) {
   el.mask.checked = Boolean(v.mask);
   el.skip.checked = Boolean(v.skip);
   el.includeExtra.checked = Boolean(v.includeExtra);
-  el.split.checked = Boolean(v.split);
-  el.splitCount.value = String(normalizeSplitCount(v.splitCount));
 }
 
 function loadSettings() {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
     if (!raw) return;
-    applySettingsValues({ ...DEFAULTS, ...JSON.parse(raw) });
+    const saved = JSON.parse(raw);
+    applySettingsValues({ ...DEFAULTS, ...saved });
+    exportPreference = { split: Boolean(saved.split), splitCount: normalizeSplitCount(saved.splitCount) };
   } catch {
     // ข้ามถ้าอ่านไม่ได้
   }
@@ -1095,23 +1138,9 @@ function renderBarcodeSettings() {
   el.wrapMask.classList.toggle('is-disabled', el.mask.disabled);
 }
 
-function renderSplitSettings() {
-  const draft = readSettingsValues();
-  el.wrapSplitCount.hidden = !draft.split;
-  if (!draft.split) return;
-  const rows = draft.skip
-    ? selectTargets(state.results, { type: draft.type, skipProblems: draft.skip }).length
-    : state.results.length;
-  const files = exportFileCount(rows, draft);
-  el.splitCountHint.textContent = files > 1
-    ? `ไฟล์ละประมาณ ${fmt(Math.ceil(rows / files))} แถว รวมใน .zip ไฟล์เดียว`
-    : 'แบ่งแถวเท่า ๆ กันตามลำดับ รวมใน .zip ไฟล์เดียว';
-}
-
 function openSettings() {
   applySettingsValues(appliedSettings);
   renderBarcodeSettings();
-  renderSplitSettings();
   settingsBackdrop.hidden = false;
   settingsDrawer.inert = false;
   settingsDrawer.setAttribute('aria-hidden', 'false');
@@ -1148,10 +1177,7 @@ async function confirmSettings() {
   await closeSettings();
   appliedSettings = next;
   saveSettings();
-  if (!codesChanged) {
-    renderGenerate();
-    return;
-  }
+  if (!codesChanged) return;
 
   state.codes = null;
   state.codesFor = null;
@@ -1184,19 +1210,11 @@ document.addEventListener('keydown', (e) => {
 $('btn-reset-settings').addEventListener('click', () => {
   applySettingsValues(DEFAULTS);
   renderBarcodeSettings();
-  renderSplitSettings();
 });
 
 document.querySelectorAll('input[name="type"], #show-text').forEach((input) =>
   input.addEventListener('change', renderBarcodeSettings),
 );
-document.querySelectorAll('input[name="type"], #skip, #split').forEach((input) =>
-  input.addEventListener('change', renderSplitSettings),
-);
-el.splitCount.addEventListener('input', renderSplitSettings);
-el.splitCount.addEventListener('change', () => {
-  el.splitCount.value = String(normalizeSplitCount(el.splitCount.value));
-});
 
 // ---------- Smart Text Editor (ขยายเต็มจอ / ค้นหา-แทนที่ / จัดระเบียบช่องว่าง) ----------
 const paneInput = $('pane-input');
@@ -1467,7 +1485,7 @@ btnReplaceUndo.addEventListener('click', () => {
 });
 
 document.addEventListener('keydown', (e) => {
-  if (el.generationDialog.open) return;
+  if (el.generationDialog.open || el.exportDialog.open) return;
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f' && paneInput.contains(document.activeElement)) {
     e.preventDefault();
     openFind();

@@ -44,7 +44,7 @@
             </button>
             <div class="topbar__action" id="topbar-action" hidden>
               <button type="button" class="btn btn--primary" id="btn-generate" disabled>สร้างรหัส</button>
-              <button type="button" class="btn btn--download" id="btn-download" hidden>
+              <button type="button" class="btn btn--download" id="btn-download" aria-haspopup="dialog" aria-controls="export-dialog" hidden>
                 <span class="icon" data-icon="download"></span><span id="download-text">ดาวน์โหลด Excel</span>
               </button>
             </div>
@@ -404,24 +404,6 @@
               </span>
             </label>
 
-            <label class="switch-row" id="wrap-split">
-              <span class="switch-row__text">
-                <strong>แยกเป็นหลายไฟล์</strong>
-                <small>รวมทุกไฟล์ไว้ใน .zip แล้วดาวน์โหลดครั้งเดียว</small>
-              </span>
-              <span class="switch">
-                <input type="checkbox" id="split" />
-                <span class="switch__track"></span>
-              </span>
-            </label>
-
-            <div class="switch-row split-count" id="wrap-split-count" hidden>
-              <span class="switch-row__text">
-                <label for="split-count"><strong>จำนวนไฟล์</strong></label>
-                <small id="split-count-hint">แบ่งแถวเท่า ๆ กันตามลำดับ</small>
-              </span>
-              <input type="number" class="find-input split-count__input" id="split-count" min="2" max="100" step="1" value="2" inputmode="numeric" />
-            </div>
           </div>
         </div>
       </div>
@@ -431,6 +413,34 @@
         <button type="button" class="btn btn--primary" id="settings-done">เสร็จสิ้น</button>
       </div>
     </aside>
+
+    <dialog class="export-dialog" id="export-dialog" aria-labelledby="export-title" aria-describedby="export-row-count">
+      <h2 id="export-title">ดาวน์โหลด Excel</h2>
+      <p class="export-dialog__summary" id="export-row-count"></p>
+      <form id="export-form">
+        <fieldset class="export-dialog__formats">
+          <legend class="visually-hidden">รูปแบบไฟล์</legend>
+          <label class="export-dialog__format">
+            <input type="radio" name="export-format" id="export-single" value="single" checked />
+            <span>Excel ไฟล์เดียว (.xlsx)</span>
+          </label>
+          <label class="export-dialog__format">
+            <input type="radio" name="export-format" id="split" value="split" aria-describedby="export-split-description" />
+            <span>แยกเป็นหลายไฟล์ <small id="export-split-description"></small></span>
+          </label>
+        </fieldset>
+        <div class="export-dialog__count" id="wrap-split-count" hidden>
+          <label for="split-count">จำนวนไฟล์</label>
+          <input type="number" class="find-input" id="split-count" min="2" max="100" step="1" value="2" inputmode="numeric"
+            aria-describedby="split-count-hint" required disabled />
+          <small id="split-count-hint" aria-live="polite"></small>
+        </div>
+        <div class="export-dialog__actions">
+          <button type="button" class="btn btn--secondary" id="export-options-cancel">ยกเลิก</button>
+          <button type="submit" class="btn btn--primary" id="export-submit">ดาวน์โหลด Excel</button>
+        </div>
+      </form>
+    </dialog>
 
     <dialog class="generation-dialog" id="generation-dialog" aria-labelledby="generation-title" aria-describedby="generation-message">
       <h2 id="generation-title">กำลังสร้างรหัส</h2>
