@@ -2692,6 +2692,46 @@ html:has(.generation-dialog[open]) {
   white-space: nowrap;
 }
 
+.export-toast {
+  position: fixed;
+  inset-block-start: calc(var(--topbar-height, 54px) + 12px);
+  inset-inline: 12px;
+  z-index: 30;
+  width: min(420px, calc(100% - 24px));
+  margin-inline: auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  background: var(--sheet);
+  box-shadow: 0 8px 24px rgb(15 23 42 / 0.16);
+}
+
+.export-toast__body {
+  flex: 1;
+  min-width: 0;
+}
+
+.export-toast__summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 0.875rem;
+}
+
+.export-toast .progress__bar {
+  height: 4px;
+  margin-block-start: 6px;
+}
+
+.export-toast .btn {
+  flex: none;
+  min-height: 44px;
+}
+
 .generation-dialog__batch {
   margin: 8px 0 0;
   color: var(--ink-2);

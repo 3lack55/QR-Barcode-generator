@@ -55,6 +55,10 @@ describe('Content-Security-Policy injected at build', () => {
     expect(CSP).toMatch(/img-src [^;]*blob:/);
   });
 
+  it('allows the inline Excel worker without permitting remote worker scripts', () => {
+    expect(CSP.split('; ')).toContain('worker-src blob:');
+  });
+
   it('adds the meta tag right after <head> and only for builds', () => {
     const plugin = cspPlugin();
     expect(plugin.apply).toBe('build');

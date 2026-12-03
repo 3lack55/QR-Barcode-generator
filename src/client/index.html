@@ -53,6 +53,20 @@
 
       </header>
 
+      <div class="export-toast" id="export-toast" hidden>
+        <div class="export-toast__body">
+          <div class="export-toast__summary">
+            <span id="export-status" role="status"></span>
+            <span class="progress__text" id="export-percent" aria-hidden="true">0%</span>
+          </div>
+          <div class="progress__bar" id="export-progress" role="progressbar" aria-labelledby="export-status"
+            aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            <span id="export-progress-fill"></span>
+          </div>
+        </div>
+        <button type="button" class="btn btn--secondary btn--sm" id="export-action">ยกเลิก</button>
+      </div>
+
       <main class="workbench is-intro" id="workbench">
         <section class="pane pane--input" id="pane-input" aria-labelledby="step-paste">
           <div class="pane__head">

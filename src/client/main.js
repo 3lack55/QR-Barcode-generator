@@ -4,7 +4,7 @@ import { describeStatus, barcodeNote } from './messages.js';
 import { ICONS, hydrateIcons } from './icons.js';
 import { PRESETS, selectTargets } from './codes.js';
 import { generateAll } from './generator.js';
-import { exportRows, buildWorkbook, workbookBlob, exportFileName } from './exporter.js';
+import ExportWorker from './export-worker.js?worker&inline';
 import { saveAs } from 'file-saver';
 import { problemsTsv } from './report.js';
 import { readImportFile, rowsToTsv } from './importer.js';
@@ -64,6 +64,12 @@ const el = {
   generate: $('btn-generate'),
   download: $('btn-download'),
   downloadText: $('download-text'),
+  exportToast: $('export-toast'),
+  exportStatus: $('export-status'),
+  exportPercent: $('export-percent'),
+  exportProgress: $('export-progress'),
+  exportProgressFill: $('export-progress-fill'),
+  exportAction: $('export-action'),
   wrapIncludeExtra: $('wrap-include-extra'),
   includeExtra: $('include-extra'),
   includeExtraText: $('include-extra-text'),
@@ -97,7 +103,7 @@ const state = {
   codesFor: null, // การตั้งค่าที่ใช้สร้าง codes ชุดนี้
   imageCache: null, // ภาพของข้อมูลชุดปัจจุบัน เก็บไว้ใช้เมื่อสลับชนิดรหัส
   job: null, // { cancelled } ระหว่างกำลังสร้าง
-  exporting: false,
+  exportWorker: null,
 };
 
 const fmt = (n) => n.toLocaleString('th-TH');
@@ -239,8 +245,8 @@ function renderGenerate() {
   el.topbarAction.hidden = state.table.length === 0;
   el.generate.hidden = ready;
   el.download.hidden = !ready;
-  el.generate.disabled = busy || state.exporting || el.importBtn.disabled || n === 0;
-  el.download.disabled = busy || state.exporting;
+  el.generate.disabled = busy || Boolean(state.exportWorker) || el.importBtn.disabled || n === 0;
+  el.download.disabled = busy || Boolean(state.exportWorker);
   el.generate.setAttribute('aria-busy', String(busy));
   el.download.setAttribute('aria-busy', String(busy));
   const typeLabel = { both: 'QR + Barcode', qr: 'QR', barcode: 'Barcode' }[s.type];
@@ -249,12 +255,12 @@ function renderGenerate() {
 
   el.generate.textContent = `สร้างรหัส ${fmt(n)} รายการ`;
   const downloadRows = ready ? exportCount() : s.skipProblems ? n : state.results.length;
-  if (!state.exporting) el.downloadText.textContent = `ดาวน์โหลด Excel (${fmt(downloadRows)} แถว)`;
+  el.downloadText.textContent = `ดาวน์โหลด Excel (${fmt(downloadRows)} แถว)`;
   if (!state.table.length) el.note.textContent = 'วางข้อมูลก่อน แล้วปุ่มนี้จะใช้ได้';
   else if (n === 0 && s.type === 'barcode' && state.results.some(r => r.status === STATUS.VALID && !r.barcode.ok))
     el.note.textContent = 'ข้อมูลชุดนี้สร้างได้เฉพาะ QR เลือก QR หรือ QR + Barcode เพื่อสร้างรหัส';
   else if (n === 0) el.note.textContent = 'ยังไม่มีข้อมูลที่สร้างรหัสได้ แก้รายการที่ต้องแก้ไขก่อน';
-  else if (state.codes && !state.exporting) el.note.textContent = `สร้างแล้ว ${fmt(state.codes.size)} รายการ แตะที่รหัสในตารางเพื่อดูขนาดจริง`;
+  else if (state.codes) el.note.textContent = `สร้างแล้ว ${fmt(state.codes.size)} รายการ แตะที่รหัสในตารางเพื่อดูขนาดจริง`;
   else if (!state.codes) el.note.textContent = '';
 }
 
@@ -266,8 +272,26 @@ function exportCount() {
   return state.codesFor.skipProblems ? state.codes.size : state.results.length;
 }
 
-async function download() {
-  if (!state.codes || state.job || state.exporting) return;
+function updateExportProgress(percent) {
+  const status = percent === 90 ? 'กำลังบีบอัดไฟล์ Excel…' : 'กำลังสร้างไฟล์ Excel…';
+  if (el.exportStatus.textContent !== status) el.exportStatus.textContent = status;
+  el.exportPercent.textContent = `${percent}%`;
+  el.exportProgress.setAttribute('aria-valuenow', String(percent));
+  el.exportProgressFill.style.transform = `scaleX(${percent / 100})`;
+}
+
+function finishExport(message) {
+  state.exportWorker?.terminate();
+  state.exportWorker = null;
+  el.exportStatus.textContent = message;
+  el.exportPercent.hidden = true;
+  el.exportProgress.hidden = true;
+  el.exportAction.textContent = 'ปิด';
+  renderGenerate();
+}
+
+function download() {
+  if (!state.codes || state.job || state.exportWorker) return;
   const s = state.codesFor;
   const extraCols = extraColumns();
   const exportData = {
@@ -280,31 +304,43 @@ async function download() {
   };
   const extraHeaders = extraCols.map((c) => columnName(c) || `คอลัมน์ ${colLetter(c)}`);
   const valueHeader = columnName(state.col);
-  state.exporting = true;
-  renderGenerate();
-  el.downloadText.textContent = 'กำลังสร้างไฟล์ Excel…';
-  el.note.textContent = 'ถ้าข้อมูลหลักพันแถว อาจใช้เวลาสักครู่';
-  await new Promise((r) => setTimeout(r, 30)); // ให้ข้อความขึ้นก่อนเริ่มงานหนัก
+  const moveFocus = document.activeElement === el.download;
+  el.exportToast.hidden = false;
+  el.exportPercent.hidden = false;
+  el.exportProgress.hidden = false;
+  el.exportAction.textContent = 'ยกเลิก';
+  updateExportProgress(0);
+  const errorMessage = 'สร้างไฟล์ Excel ไม่สำเร็จ ลองดาวน์โหลดอีกครั้ง';
   try {
-    const rows = exportRows(exportData);
-    const wb = await buildWorkbook(
-      rows,
-      { extraHeaders, valueHeader, hasQr: s.type !== 'barcode', hasBarcode: s.type !== 'qr' },
-      (done, total) => (el.downloadText.textContent = `กำลังสร้างไฟล์ Excel… ${Math.round((done / total) * 80)}%`),
-    );
-    el.downloadText.textContent = 'กำลังบีบอัดไฟล์… 90%';
-    await new Promise((r) => setTimeout(r, 30));
-    const blob = await workbookBlob(wb);
-    const name = exportFileName();
-    saveAs(blob, name);
-    state.exporting = false;
+    const worker = new ExportWorker();
+    state.exportWorker = worker;
+    worker.onmessage = ({ data }) => {
+      if (state.exportWorker !== worker) return;
+      if (data.type === 'progress') {
+        updateExportProgress(data.percent);
+      } else if (data.type === 'complete') {
+        try {
+          saveAs(data.blob, data.name);
+          finishExport(`ดาวน์โหลดไฟล์ Excel แล้ว (${fmt(data.count)} แถว)`);
+        } catch {
+          finishExport(errorMessage);
+        }
+      } else {
+        finishExport(errorMessage);
+      }
+    };
+    worker.onerror = () => {
+      if (state.exportWorker === worker) finishExport(errorMessage);
+    };
+    worker.postMessage({
+      exportData,
+      options: { extraHeaders, valueHeader, hasQr: s.type !== 'barcode', hasBarcode: s.type !== 'qr' },
+    });
     renderGenerate();
-    el.note.textContent = `ดาวน์โหลดแล้ว: ${name} (${fmt(rows.length)} แถว) ถ้าไม่เห็นไฟล์ ให้ดูในโฟลเดอร์ Downloads`;
-  } catch (err) {
-    state.exporting = false;
-    renderGenerate();
-    el.note.textContent = `สร้างไฟล์ไม่สำเร็จ: ${err.message} ลองกดดาวน์โหลดอีกครั้ง`;
+  } catch {
+    finishExport(errorMessage);
   }
+  if (moveFocus) el.exportAction.focus({ preventScroll: true });
 }
 
 function updateGenerationProgress(done, total, chunk, chunks) {
@@ -331,7 +367,7 @@ function cancelGeneration() {
 }
 
 async function generate(trigger = document.activeElement) {
-  if (state.job || state.exporting || el.importBtn.disabled) return;
+  if (state.job || state.exportWorker || el.importBtn.disabled) return;
   if (inputTimer !== null) readInput({ fresh: state.table.length === 0 });
   const s = settings();
   const list = targets();
@@ -928,6 +964,15 @@ $('btn-copy-problems').addEventListener('click', async () => {
 
 el.generate.addEventListener('click', () => generate(el.generate));
 el.download.addEventListener('click', download);
+el.exportAction.addEventListener('click', () => {
+  if (state.exportWorker) {
+    finishExport('ยกเลิกการสร้างไฟล์ Excel แล้ว');
+  } else {
+    el.exportToast.hidden = true;
+    const nextFocus = el.download.hidden ? $('btn-settings') : el.download;
+    nextFocus.focus({ preventScroll: true });
+  }
+});
 
 el.cancel.addEventListener('click', cancelGeneration);
 el.generationDialog.addEventListener('cancel', (e) => {
@@ -1057,7 +1102,7 @@ async function confirmSettings() {
 
   state.codes = null;
   state.codesFor = null;
-  if (state.imageCache && !state.exporting && !el.importBtn.disabled) {
+  if (state.imageCache && !state.exportWorker && !el.importBtn.disabled) {
     generate(settingsBtn);
   } else {
     render();
