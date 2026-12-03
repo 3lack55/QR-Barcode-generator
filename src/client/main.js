@@ -5,6 +5,7 @@ import { ICONS, hydrateIcons } from './icons.js';
 import { PRESETS, selectTargets } from './codes.js';
 import { generateAll } from './generator.js';
 import ExportWorker from './export-worker.js?worker&inline';
+import { prepareExportDownload, clearExportDownload } from './download.js';
 import { saveAs } from 'file-saver';
 import { problemsTsv } from './report.js';
 import { readImportFile, rowsToTsv } from './importer.js';
@@ -70,6 +71,7 @@ const el = {
   exportPercent: $('export-percent'),
   exportProgress: $('export-progress'),
   exportProgressFill: $('export-progress-fill'),
+  exportSave: $('export-save'),
   exportAction: $('export-action'),
   wrapIncludeExtra: $('wrap-include-extra'),
   includeExtra: $('include-extra'),
@@ -326,6 +328,7 @@ function download() {
   const extraHeaders = extraCols.map((c) => columnName(c) || `คอลัมน์ ${colLetter(c)}`);
   const valueHeader = columnName(state.col);
   const moveFocus = document.activeElement === el.download;
+  clearExportDownload(el.exportSave);
   el.exportToast.hidden = false;
   el.exportPercent.hidden = false;
   el.exportProgress.hidden = false;
@@ -341,9 +344,14 @@ function download() {
         updateExportProgress(data.percent, data.phase, data.part, data.parts);
       } else if (data.type === 'complete') {
         try {
-          saveAs(data.blob, data.name);
           const label = data.parts > 1 ? `ZIP (${fmt(data.parts)} ไฟล์, ${fmt(data.count)} แถว)` : `Excel (${fmt(data.count)} แถว)`;
-          finishExport(`ดาวน์โหลดไฟล์ ${label} แล้ว`);
+          if (prepareExportDownload(el.exportSave, data.blob, data.name)) {
+            finishExport(`ไฟล์ ${label} พร้อมบันทึกแล้ว`);
+            if (document.activeElement === el.exportAction) el.exportSave.focus({ preventScroll: true });
+          } else {
+            saveAs(data.blob, data.name);
+            finishExport(`ดาวน์โหลดไฟล์ ${label} แล้ว`);
+          }
         } catch {
           finishExport(errorMessage);
         }
@@ -991,6 +999,7 @@ el.exportAction.addEventListener('click', () => {
   if (state.exportWorker) {
     finishExport('ยกเลิกการสร้างไฟล์ Excel แล้ว');
   } else {
+    clearExportDownload(el.exportSave);
     el.exportToast.hidden = true;
     const nextFocus = el.download.hidden ? $('btn-settings') : el.download;
     nextFocus.focus({ preventScroll: true });

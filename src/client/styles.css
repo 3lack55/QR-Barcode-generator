@@ -2748,6 +2748,10 @@ html:has(.generation-dialog[open]) {
   min-height: 44px;
 }
 
+.export-toast a.btn {
+  text-decoration: none;
+}
+
 .generation-dialog__batch {
   margin: 8px 0 0;
   color: var(--ink-2);
