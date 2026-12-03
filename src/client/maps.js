@@ -161,6 +161,50 @@ export function mapColumnsFromHeader(header = []) {
   return column >= 0 ? { column, longitude: null } : null;
 }
 
+function inspectMapColumn(sample, column) {
+  const values = sample.map((row) => cleanCoordinate(row[column]));
+  const angles = values.map(parseAngle);
+  const populated = values.filter(Boolean);
+  const minimum = Math.ceil(populated.length / 2);
+  return {
+    column,
+    angles,
+    single: minimum > 0 && angles.filter(Boolean).length >= minimum,
+    pairs: minimum > 0 && populated.filter((value) => parseCoordinates(value)).length >= minimum,
+    compoundAngles: populated.every((value) => DEGREES.test(value) || (DECIMAL.test(value) && value.includes(','))),
+  };
+}
+
+/** Detect a coordinate source from unlabeled rows without choosing between competing columns. */
+export function mapColumnsFromValues(rows, preferredColumn) {
+  const sample = rows.slice(0, 24);
+  const columns = (sample[0] ?? []).map((_, column) => inspectMapColumn(sample, column));
+  const combined = columns.filter((column) => column.pairs);
+  const separate = columns.filter((column) => column.single);
+
+  // Decimal commas or unmarked minutes can look like a pair in a single cell.
+  if (separate.length === 2 && (!combined.length || separate.every((column) => column.compoundAngles))) {
+    const [left, right] = separate;
+    let forward = false;
+    let requiresForward = false;
+    let requiresReverse = false;
+    for (const [index, first] of left.angles.entries()) {
+      const second = right.angles[index];
+      const leftFirst = Boolean(orderedPair(first, second));
+      const rightFirst = Boolean(orderedPair(second, first));
+      forward ||= leftFirst;
+      requiresForward ||= leftFirst && !rightFirst;
+      requiresReverse ||= rightFirst && !leftFirst;
+    }
+    if (requiresForward && requiresReverse) return null;
+    if (requiresReverse) return { column: right.column, longitude: left.column };
+    if (forward) return { column: left.column, longitude: right.column };
+  }
+
+  const selected = combined.find(({ column }) => column === preferredColumn) ?? (combined.length === 1 ? combined[0] : null);
+  return selected ? { column: selected.column, longitude: null } : null;
+}
+
 export function validateMapRows(rows, column, longitude) {
   const entries = rows.map((row) => {
     const first = row[column] ?? '';

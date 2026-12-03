@@ -3,7 +3,7 @@ import { validateValues, STATUS } from './validator.js';
 import { describeStatus, barcodeNote } from './messages.js';
 import { ICONS, hydrateIcons } from './icons.js';
 import { PRESETS, selectTargets } from './codes.js';
-import { mapColumnsFromHeader, validateMapRows } from './maps.js';
+import { mapColumnsFromHeader, mapColumnsFromValues, validateMapRows } from './maps.js';
 import { generateAll } from './generator.js';
 import ExportWorker from './export-worker.js?worker&inline';
 import { isLineIosBrowser, lineExternalBrowserUrl, startExportDownload } from './download.js';
@@ -151,8 +151,9 @@ function readInput({ fresh = false, layout } = {}) {
     state.col = layout?.column ?? guessColumn(state.table);
     state.hasHeader = layout?.hasHeader ?? hasHeaderRow(state.table, state.col);
     if (state.mapMode) selectMapColumns();
+  } else if (state.mapMode && state.longitudeCol !== null && state.longitudeCol >= width) {
+    state.longitudeCol = null;
   }
-  if (state.longitudeCol !== null && state.longitudeCol >= width) state.longitudeCol = null;
   validate();
   renderOptions();
   render();
@@ -226,12 +227,11 @@ function columnName(c) {
 
 function selectMapColumns() {
   state.normalLayout = { column: state.col, hasHeader: state.hasHeader };
-  const detected = mapColumnsFromHeader(state.table[0]);
+  const header = mapColumnsFromHeader(state.table[0]);
+  if (header) state.hasHeader = true;
+  const detected = header ?? mapColumnsFromValues(dataRows(), state.col);
   state.longitudeCol = detected?.longitude ?? null;
-  if (detected) {
-    state.col = detected.column;
-    state.hasHeader = true;
-  }
+  if (detected) state.col = detected.column;
 }
 
 function validate() {
@@ -592,7 +592,7 @@ function renderOptions() {
     el.longitude.value = state.longitudeCol ?? '';
     el.longitude.disabled = width < 2;
     el.mapCoordinateExample.textContent = state.longitudeCol === null
-      ? 'พิกัดคอลัมน์เดียว เช่น 13.7563, 100.5018'
+      ? (width > 1 ? 'ถ้าแยก Lat/Long คนละคอลัมน์ ให้เลือกคอลัมน์ลองจิจูดที่นี่' : 'พิกัดคอลัมน์เดียว เช่น 13.7563, 100.5018')
       : `ละติจูดมาจากคอลัมน์ ${colLetter(state.col)} ที่เลือกด้านบน`;
   }
 }

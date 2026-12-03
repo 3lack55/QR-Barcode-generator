@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import jsQR from 'jsqr';
 import { PRESETS, selectTargets } from '../src/client/codes.js';
 import { qrImage } from '../src/client/generator.js';
-import { mapColumnsFromHeader, parseCoordinates, validateMapRows } from '../src/client/maps.js';
+import { mapColumnsFromHeader, mapColumnsFromValues, parseCoordinates, validateMapRows } from '../src/client/maps.js';
+import { parseTable } from '../src/client/parser.js';
 import { STATUS } from '../src/client/validator.js';
 
 describe('Google Maps coordinates', () => {
@@ -54,6 +55,42 @@ describe('Google Maps coordinates', () => {
     expect(mapColumnsFromHeader(['ชื่อ', 'GPS Coordinates'])).toEqual({ column: 1, longitude: null });
     expect(mapColumnsFromHeader(['ชื่อ', 'พิกัด'])).toEqual({ column: 1, longitude: null });
     expect(mapColumnsFromHeader(['13', '100'])).toBeNull();
+  });
+
+  it('detects eight headerless Lat/Long rows pasted from a spreadsheet', () => {
+    const input = [
+      '14.5814551\t102.1187995',
+      '14.5016637\t102.0576935',
+      '14.5446230\t102.1209778',
+      '14.5482618\t102.1294605',
+      '14.5470238\t102.1208985',
+      '14.5084817\t102.0748058',
+      '14.5075458\t102.0734900',
+      '14.5082917\t102.0751000',
+    ].join('\n');
+    const rows = parseTable(input);
+    const detected = mapColumnsFromValues(rows, 0);
+    expect(detected).toEqual({ column: 0, longitude: 1 });
+    const results = validateMapRows(rows, detected.column, detected.longitude);
+    expect(results.map((row) => row.status)).toEqual(Array(8).fill(STATUS.VALID));
+    expect(results[0].value).toBe('https://www.google.com/maps/search/?api=1&query=14.5814551%2C102.1187995');
+  });
+
+  it.each([
+    [[['102.12', '14.58'], ['102.13', '14.59']], 1, 0],
+    [[['40.125W', '13.5N', 'warehouse'], ['41W', '14N', 'store']], 1, 0],
+    [[['13,75', '100,50'], ['14,20', '101,40']], 0, 1],
+    [[['13 45.378', '100 30.108']], 0, 1],
+    [[['13.5', '42.1'], ['13.6', '42.2']], 0, 1],
+    [[['label', '13.5,100.5'], ['label', '14.5,101.5']], 1, null],
+    [[['13.5', '100.5'], ['91', '100.6']], 0, 1],
+  ])('detects the usable coordinate columns in %j', (rows, column, longitude) => {
+    expect(mapColumnsFromValues(rows, 0)).toEqual({ column, longitude });
+  });
+
+  it('does not pick among competing numeric columns or rows with conflicting order', () => {
+    expect(mapColumnsFromValues([['4', '14.58', '102.12'], ['5', '14.59', '102.13']], 0)).toBeNull();
+    expect(mapColumnsFromValues([['14.58', '102.12'], ['102.13', '14.59']], 0)).toBeNull();
   });
 
   it('deduplicates locations, skips bad rows regardless of the skip toggle, and encodes the Maps URL', () => {
