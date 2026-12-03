@@ -3043,13 +3043,13 @@ html:has(.generation-dialog[open], .export-dialog[open]) {
   text-decoration: none;
 }
 
-.export-toast:has(#export-open-browser:not([hidden])) {
+.export-toast:has(:is(#export-file, #export-share, #export-open-browser):not([hidden])) {
   flex-wrap: wrap;
   justify-content: flex-end;
   row-gap: 8px;
 }
 
-.export-toast:has(#export-open-browser:not([hidden])) .export-toast__body {
+.export-toast:has(:is(#export-file, #export-share, #export-open-browser):not([hidden])) .export-toast__body {
   flex-basis: 100%;
 }
 

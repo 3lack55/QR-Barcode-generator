@@ -19,6 +19,10 @@ export function exportFileName(d = new Date()) {
   return `${stamp(d)}.xlsx`;
 }
 
+export function pdfFileName(d = new Date()) {
+  return `${stamp(d)}.pdf`;
+}
+
 /** ชื่อไฟล์ย่อยเมื่อแยกไฟล์: เลขส่วนเติม 0 ให้เรียงถูก และบอกช่วงแถว เช่น _part01-of-12_rows1-500.xlsx */
 export function partFileName(d, index, count, firstRow, lastRow) {
   const w = Math.max(2, String(count).length);

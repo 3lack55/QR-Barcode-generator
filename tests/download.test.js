@@ -1,7 +1,7 @@
 import { resolveObjectURL } from 'node:buffer';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { saveAs } from 'file-saver';
-import { isLineIosBrowser, lineExternalBrowserUrl, startExportDownload } from '../src/client/download.js';
+import { inAppBrowser, externalBrowserUrl, shareableExportFile, startExportDownload } from '../src/client/download.js';
 
 vi.mock('file-saver', () => ({ saveAs: vi.fn() }));
 
@@ -49,21 +49,35 @@ describe('export download handoff', () => {
     expect(saveAs).toHaveBeenLastCalledWith(blob, 'codes.xlsx');
   });
 
-  it('only applies the LINE workaround on iOS, including iPad desktop mode', () => {
+  it('identifies LINE, Facebook and Messenger in-app browser markers', () => {
     for (const browser of [iphone, ipad]) {
-      expect(isLineIosBrowser(browser)).toBe(false);
-      expect(isLineIosBrowser({ ...browser, userAgent: `${browser.userAgent} Line/15.20.0` })).toBe(true);
+      expect(inAppBrowser(browser)).toBeNull();
+      expect(inAppBrowser({ ...browser, userAgent: `${browser.userAgent} Line/15.20.0` })).toBe('line');
+      expect(inAppBrowser({ ...browser, userAgent: `${browser.userAgent} [FBAN/MessengerForiOS;FBAV/400.0]` })).toBe('meta');
     }
-    expect(isLineIosBrowser({ userAgent: 'Android Chrome Line/15.20.0', maxTouchPoints: 5 })).toBe(false);
+    expect(inAppBrowser({ userAgent: 'Android Chrome Line/15.20.0' })).toBe('line');
+    expect(inAppBrowser({ userAgent: 'Android Chrome [FB_IAB/FB4A;FBAV/400.0]' })).toBe('meta');
   });
 
   it('reopens only Apps Script deployments and omits existing query and fragment data', () => {
     const app = 'https://script.google.com/macros/s/AKfy-example/exec';
-    expect(lineExternalBrowserUrl(`${app}?source=line#local`)).toBe(`${app}?openExternalBrowser=1`);
-    expect(lineExternalBrowserUrl('https://script.google.com/a/macros/example.com/s/AKfy-example/exec'))
+    expect(externalBrowserUrl(`${app}?source=line#local`, 'line')).toBe(`${app}?openExternalBrowser=1`);
+    expect(externalBrowserUrl(`${app}?source=facebook#local`, 'meta')).toBe(app);
+    expect(externalBrowserUrl('https://script.google.com/a/macros/example.com/s/AKfy-example/exec', 'line'))
       .toBe('https://script.google.com/a/macros/example.com/s/AKfy-example/exec?openExternalBrowser=1');
-    expect(lineExternalBrowserUrl('https://script.google.com/')).toBeNull();
-    expect(lineExternalBrowserUrl('https://script.google.com.evil.example/macros/s/AKfy-example/exec')).toBeNull();
-    expect(lineExternalBrowserUrl('')).toBeNull();
+    expect(externalBrowserUrl('https://script.google.com/')).toBeNull();
+    expect(externalBrowserUrl('https://script.google.com.evil.example/macros/s/AKfy-example/exec')).toBeNull();
+    expect(externalBrowserUrl('')).toBeNull();
+  });
+
+  it('offers file sharing only after the browser accepts the actual named file and MIME type', () => {
+    const blob = new Blob(['%PDF-1.7'], { type: 'application/pdf' });
+    const browser = { share: vi.fn(), canShare: vi.fn(() => true) };
+    const file = shareableExportFile(blob, 'codes.pdf', browser);
+    expect(file).toMatchObject({ name: 'codes.pdf', type: 'application/pdf' });
+    expect(browser.canShare).toHaveBeenCalledWith({ files: [file] });
+    expect(browser.share).not.toHaveBeenCalled();
+    browser.canShare.mockReturnValue(false);
+    expect(shareableExportFile(blob, 'codes.pdf', browser)).toBeNull();
   });
 });

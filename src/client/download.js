@@ -6,11 +6,14 @@ function isAppleMobile({ userAgent, maxTouchPoints }) {
     (/Macintosh/.test(userAgent) && maxTouchPoints > 1);
 }
 
-export function isLineIosBrowser(browser = navigator) {
-  return isAppleMobile(browser) && /\bLine\//i.test(browser.userAgent);
+export function inAppBrowser(browser = navigator) {
+  const ua = browser.userAgent;
+  if (/\bLine\//i.test(ua)) return 'line';
+  if (/\b(?:FBAN|FBAV|FB_IAB)\//i.test(ua)) return 'meta';
+  return null;
 }
 
-export function lineExternalBrowserUrl(value) {
+export function externalBrowserUrl(value, app) {
   let url;
   try {
     url = new URL(value);
@@ -19,7 +22,17 @@ export function lineExternalBrowserUrl(value) {
   }
   const deploymentPath = /^\/(?:a\/macros\/[^/]+\/s|macros\/s)\/[\w-]+\/(?:exec|dev)\/?$/;
   if (url.origin !== 'https://script.google.com' || !deploymentPath.test(url.pathname)) return null;
-  return `${url.origin}${url.pathname}?openExternalBrowser=1`;
+  return `${url.origin}${url.pathname}${app === 'line' ? '?openExternalBrowser=1' : ''}`;
+}
+
+export function shareableExportFile(blob, name, browser = navigator) {
+  if (typeof browser.share !== 'function' || typeof browser.canShare !== 'function') return null;
+  try {
+    const file = new File([blob], name, { type: blob.type });
+    return browser.canShare({ files: [file] }) ? file : null;
+  } catch {
+    return null;
+  }
 }
 
 export function startExportDownload(blob, name, browser = navigator) {

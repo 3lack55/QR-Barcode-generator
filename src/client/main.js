@@ -8,7 +8,7 @@ import { inspectInput } from './input-data.js';
 import { generateAll } from './generator.js';
 import ExportWorker from './export-worker.js?worker&inline';
 import InputWorker from './input-worker.js?worker&inline';
-import { isLineIosBrowser, lineExternalBrowserUrl, startExportDownload } from './download.js';
+import { inAppBrowser, externalBrowserUrl, shareableExportFile, startExportDownload } from './download.js';
 import { problemsTsv } from './report.js';
 import { readImportFile, rowsToTsv } from './importer.js';
 
@@ -87,6 +87,8 @@ const el = {
   exportProgress: $('export-progress'),
   exportProgressFill: $('export-progress-fill'),
   exportOpenBrowser: $('export-open-browser'),
+  exportFile: $('export-file'),
+  exportShare: $('export-share'),
   exportAction: $('export-action'),
   wrapIncludeExtra: $('wrap-include-extra'),
   includeExtra: $('include-extra'),
@@ -95,6 +97,7 @@ const el = {
   exportForm: $('export-form'),
   exportRowCount: $('export-row-count'),
   exportSingle: $('export-single'),
+  exportPdf: $('export-pdf'),
   exportSplitDescription: $('export-split-description'),
   exportSubmit: $('export-submit'),
   split: $('split'),
@@ -443,7 +446,7 @@ function renderGenerate() {
   if (busy) return;
 
   el.generate.textContent = `สร้างรหัส ${fmt(n)} รายการ`;
-  el.downloadText.textContent = `ดาวน์โหลด Excel (${fmt(downloadRows)} แถว)`;
+  el.downloadText.textContent = `ดาวน์โหลดไฟล์ (${fmt(downloadRows)} แถว)`;
   if (!state.table.length) el.note.textContent = 'วางข้อมูลก่อน แล้วปุ่มนี้จะใช้ได้';
   else if (n === 0 && s.type === 'barcode' && state.results.some(r => r.status === STATUS.VALID && !r.barcode.ok))
     el.note.textContent = 'ข้อมูลชุดนี้สร้างได้เฉพาะ QR เลือก QR หรือ QR + Barcode เพื่อสร้างรหัส';
@@ -474,7 +477,7 @@ function renderExportOptions() {
   const split = el.split.checked;
   el.wrapSplitCount.hidden = !split;
   el.splitCount.disabled = !split;
-  el.exportSubmit.textContent = split ? 'ดาวน์โหลด ZIP' : 'ดาวน์โหลด Excel';
+  el.exportSubmit.textContent = el.exportPdf.checked ? 'ดาวน์โหลด PDF' : (split ? 'ดาวน์โหลด ZIP' : 'ดาวน์โหลด Excel');
   if (split) {
     const limit = Number(el.splitCount.max);
     const parts = normalizeSplitCount(el.splitCount.value, limit);
@@ -487,11 +490,6 @@ function renderExportOptions() {
 function openExportOptions() {
   if (inputTimer !== null) readInput();
   if (inputLoading || inputFailed || !state.codes || state.job || state.exportWorker || el.importBtn.disabled || el.exportDialog.open) return;
-  if (isLineIosBrowser()) {
-    showLineDownloadHelp();
-    return;
-  }
-
   const rows = exportCount();
   const limit = Math.min(MAX_EXPORT_FILES, rows);
   el.exportRowCount.textContent = `${fmt(rows)} แถว`;
@@ -499,18 +497,21 @@ function openExportOptions() {
   el.exportSplitDescription.textContent = el.split.disabled
     ? 'ต้องมีอย่างน้อย 2 แถว'
     : 'รวมไฟล์ Excel ไว้ใน ZIP เดียว';
-  el.split.checked = !el.split.disabled && exportPreference.split;
-  el.exportSingle.checked = !el.split.checked;
+  const preferPdf = Boolean(inAppBrowser());
+  el.split.checked = !preferPdf && !el.split.disabled && exportPreference.split;
+  el.exportSingle.checked = !preferPdf && !el.split.checked;
+  el.exportPdf.checked = preferPdf;
   el.splitCount.max = String(Math.max(2, limit));
   el.splitCount.value = String(normalizeSplitCount(exportPreference.splitCount, Number(el.splitCount.max)));
   renderExportOptions();
   el.exportDialog.showModal();
-  (el.split.checked ? el.split : el.exportSingle).focus({ preventScroll: true });
+  el.exportForm.querySelector('input[name="export-format"]:checked').focus({ preventScroll: true });
 }
 
 function updateExportProgress(percent, phase = 'build', part = 1, parts = 1) {
   const label = {
     build: 'กำลังสร้างไฟล์ Excel…',
+    pdf: 'กำลังสร้างไฟล์ PDF…',
     compress: 'กำลังบีบอัดไฟล์ Excel…',
     zip: 'กำลังรวมไฟล์เป็น ZIP…',
   }[phase];
@@ -531,19 +532,47 @@ function finishExport(message) {
   renderGenerate();
 }
 
-function showLineDownloadHelp() {
-  const url = [document.documentElement.dataset.appUrl, document.referrer, location.href]
-    .map(lineExternalBrowserUrl).find(Boolean);
-  el.exportOpenBrowser.hidden = !url;
-  if (url) el.exportOpenBrowser.href = url;
-  el.exportToast.hidden = false;
-  finishExport(url
-    ? 'คัดลอกข้อมูลไว้ก่อน แล้วเปิดในเบราว์เซอร์เพื่อดาวน์โหลด หากปุ่มไม่เปิด ให้ใช้เมนู ⋯ ของ LINE'
-    : 'คัดลอกข้อมูลไว้ก่อน แล้วใช้เมนู ⋯ ของ LINE เพื่อเปิดใน Safari และดาวน์โหลด');
-  (url ? el.exportOpenBrowser : el.exportAction).focus({ preventScroll: true });
+let readyExport = null;
+
+function resetExportActions() {
+  readyExport = null;
+  el.exportFile.hidden = true;
+  el.exportShare.hidden = true;
+  el.exportOpenBrowser.hidden = true;
 }
 
-function download(parts) {
+function showReadyExport(data, format) {
+  const app = inAppBrowser();
+  const kind = data.parts > 1 ? 'ZIP' : (format === 'pdf' ? 'PDF' : 'Excel');
+  const label = data.parts > 1 ? `${kind} (${fmt(data.parts)} ไฟล์)` : `${kind} (${fmt(data.count)} แถว)`;
+  const file = shareableExportFile(data.blob, data.name);
+  readyExport = { ...data, file };
+  el.exportShare.hidden = !file;
+  if (app) {
+    const url = [document.documentElement.dataset.appUrl, document.referrer, location.href]
+      .map((value) => externalBrowserUrl(value, app)).find(Boolean);
+    if (url) {
+      el.exportOpenBrowser.href = url;
+      el.exportOpenBrowser.hidden = false;
+    }
+    el.exportFile.hidden = false;
+    const detail = file ? '' : ' ถ้าดาวน์โหลดไม่ได้ ให้คัดลอกข้อมูลก่อนใช้เมนู ⋯ เปิดในเบราว์เซอร์';
+    finishExport(`${label} พร้อมแล้ว${detail}`);
+    if (el.exportToast.contains(document.activeElement)) el.exportFile.focus({ preventScroll: true });
+    return;
+  }
+
+  try {
+    startExportDownload(data.blob, data.name);
+    finishExport(`เริ่มดาวน์โหลด ${label} แล้ว`);
+  } catch {
+    el.exportFile.hidden = false;
+    finishExport(`${label} พร้อมแล้ว กดดาวน์โหลดไฟล์อีกครั้ง`);
+  }
+  if (el.exportFile.hidden && !file) readyExport = null;
+}
+
+function download(parts, format) {
   if (inputLoading || inputFailed || !state.codes || state.job || state.exportWorker) return;
   const s = state.codesFor;
   const extraCols = exportExtraColumns();
@@ -564,13 +593,13 @@ function download(parts) {
   if (hasMaps) valueHeader = hasNormalCodes ? 'ข้อมูล / ลิงก์ Google Maps' : 'ลิงก์ Google Maps';
   else if (hasCoordinateText) valueHeader = hasOrdinaryData ? 'ข้อมูล / พิกัด' : 'พิกัด';
   const moveFocus = document.activeElement === el.download;
-  el.exportOpenBrowser.hidden = true;
+  resetExportActions();
   el.exportToast.hidden = false;
   el.exportPercent.hidden = false;
   el.exportProgress.hidden = false;
   el.exportAction.textContent = 'ยกเลิก';
-  updateExportProgress(0);
-  const errorMessage = 'สร้างไฟล์ Excel ไม่สำเร็จ ลองดาวน์โหลดอีกครั้ง';
+  updateExportProgress(0, format === 'pdf' ? 'pdf' : 'build');
+  const errorMessage = 'สร้างไฟล์ไม่สำเร็จ ลองดาวน์โหลดอีกครั้ง';
   try {
     const worker = new ExportWorker();
     state.exportWorker = worker;
@@ -579,13 +608,7 @@ function download(parts) {
       if (data.type === 'progress') {
         updateExportProgress(data.percent, data.phase, data.part, data.parts);
       } else if (data.type === 'complete') {
-        try {
-          const label = data.parts > 1 ? `ZIP (${fmt(data.parts)} ไฟล์, ${fmt(data.count)} แถว)` : `Excel (${fmt(data.count)} แถว)`;
-          startExportDownload(data.blob, data.name);
-          finishExport(`เริ่มดาวน์โหลด ${label} แล้ว`);
-        } catch {
-          finishExport(errorMessage);
-        }
+        showReadyExport(data, format);
       } else {
         finishExport(errorMessage);
       }
@@ -596,6 +619,7 @@ function download(parts) {
     worker.postMessage({
       exportData,
       parts,
+      format,
       options: { extraHeaders, valueHeader, hasQr: hasMaps || s.type !== 'barcode', hasBarcode: hasNormalCodes && s.type !== 'qr' },
     });
     renderGenerate();
@@ -1351,19 +1375,43 @@ el.exportForm.addEventListener('submit', (e) => {
   e.preventDefault();
   if (!el.exportDialog.open) return;
   const split = el.split.checked && !el.split.disabled;
-  exportPreference = {
-    split,
-    splitCount: split ? normalizeSplitCount(el.splitCount.value, Number(el.splitCount.max)) : exportPreference.splitCount,
-  };
-  saveSettings();
+  const format = el.exportPdf.checked ? 'pdf' : 'excel';
+  if (format === 'excel') {
+    exportPreference = {
+      split,
+      splitCount: split ? normalizeSplitCount(el.splitCount.value, Number(el.splitCount.max)) : exportPreference.splitCount,
+    };
+    saveSettings();
+  }
   el.exportDialog.close();
-  download(split ? exportPreference.splitCount : 1);
+  download(split ? exportPreference.splitCount : 1, format);
 });
 $('export-options-cancel').addEventListener('click', () => el.exportDialog.close());
+el.exportFile.addEventListener('click', () => {
+  if (!readyExport) return;
+  try {
+    startExportDownload(readyExport.blob, readyExport.name);
+  } catch {
+    el.exportStatus.textContent = 'ดาวน์โหลดไม่ได้จากหน้าต่างนี้ ลองแชร์ไฟล์หรือเปิดในเบราว์เซอร์';
+  }
+});
+el.exportShare.addEventListener('click', async () => {
+  const current = readyExport;
+  if (!current?.file) return;
+  try {
+    await navigator.share({ files: [current.file] });
+  } catch (error) {
+    if (readyExport === current && error?.name !== 'AbortError') {
+      el.exportFile.hidden = false;
+      el.exportStatus.textContent = 'แชร์ไฟล์จากหน้าต่างนี้ไม่ได้ ลองดาวน์โหลดไฟล์';
+    }
+  }
+});
 el.exportAction.addEventListener('click', () => {
   if (state.exportWorker) {
-    finishExport('ยกเลิกการสร้างไฟล์ Excel แล้ว');
+    finishExport('ยกเลิกการสร้างไฟล์แล้ว');
   } else {
+    resetExportActions();
     el.exportToast.hidden = true;
     const nextFocus = el.download.hidden ? $('btn-settings') : el.download;
     nextFocus.focus({ preventScroll: true });
