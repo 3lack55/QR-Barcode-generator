@@ -252,10 +252,41 @@ textarea {
   inset: 0;
   z-index: -1;
   display: block;
+  width: 100%;
+  height: 100%;
+  overflow: clip;
   background:
     radial-gradient(rgb(71 85 105 / 0.14) 1px, transparent 1.2px) 0 0 / 24px 24px,
     linear-gradient(150deg, #fdfdff, #edf0f6);
   pointer-events: none;
+}
+
+.intro-glow {
+  position: absolute;
+  top: 13%;
+  left: 50%;
+  width: clamp(340px, 72vw, 1080px);
+  height: clamp(88px, 15vw, 200px);
+  translate: -50% -50%;
+  transform: translateX(-22vw) rotate(-12deg);
+  background:
+    radial-gradient(
+      ellipse 48% 36% at 46% 45%,
+      color-mix(in srgb, var(--accent) 29%, transparent),
+      color-mix(in srgb, var(--accent) 13%, transparent) 45%,
+      transparent 100%
+    ),
+    radial-gradient(
+      ellipse 39% 40% at 60% 55%,
+      color-mix(in srgb, var(--accent) 15%, transparent),
+      transparent 100%
+    );
+}
+
+.intro-glow--soft {
+  top: 87%;
+  transform: translateX(22vw) rotate(-9deg);
+  opacity: 0.72;
 }
 
 .workbench.is-intro .pane--result {
@@ -391,40 +422,12 @@ textarea {
 }
 
 .workbench.is-intro .paste-box:not(.has-data) .paste {
-  position: relative;
-  z-index: 1;
   padding: 20px 22px;
   font-size: 1rem;
 }
 
 .workbench.is-intro .paste::placeholder {
   color: var(--ink-2);
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .app:not([inert]) .workbench.is-intro .paste-box.is-scanning:not(.has-data, .is-file-drag)::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    background: linear-gradient(
-      to bottom,
-      color-mix(in srgb, var(--accent) 24%, transparent),
-      color-mix(in srgb, var(--accent) 65%, transparent) 18% 82%,
-      color-mix(in srgb, var(--accent) 24%, transparent)
-    ) left / 1px 100% no-repeat;
-    animation: intro-scan 2s ease-in-out var(--intro-scan-direction, normal) both;
-  }
-
-  .paste-box.is-scanning-reverse {
-    --intro-scan-direction: reverse;
-  }
-}
-
-@keyframes intro-scan {
-  0% { opacity: 0; transform: translateX(-1px); }
-  8%, 96% { opacity: 1; }
-  100% { opacity: 0; transform: translateX(100%); }
 }
 
 .workbench.is-intro .empty-hints {
@@ -1189,7 +1192,7 @@ textarea {
 .gutter {
   display: none;
   contain: size;
-  inline-size: max(3.3em, calc(var(--gutter-digits, 1) * 1ch + 21px));
+  width: 3.3em;
   padding: var(--editor-padding-top) 10px 48px 8px;
   overflow: hidden;
   background: var(--bg);
@@ -1248,7 +1251,6 @@ textarea {
   line-height: var(--editor-line-height);
   tab-size: 28;
   white-space: pre;
-  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M8 4h8M12 4v16M8 20h8' fill='none' stroke='%23fff' stroke-width='4' stroke-linecap='round'/%3E%3Cpath d='M8 4h8M12 4v16M8 20h8' fill='none' stroke='%230f172a' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") 12 12, text;
   caret-color: var(--accent-deep);
 }
 
@@ -1657,11 +1659,6 @@ textarea {
   max-width: 74ch;
 }
 
-.alert:has(> .mark--info) p {
-  max-width: none;
-  text-wrap: pretty;
-}
-
 .result__bar {
   flex: none;
   display: flex;
@@ -2012,7 +2009,6 @@ textarea {
 
 .ledger-pagination {
   display: flex;
-  flex: none;
   align-items: center;
   justify-content: space-between;
   gap: 6px;
@@ -2620,12 +2616,11 @@ textarea {
 }
 
 /* ---------- Generation Progress ---------- */
-html:has(.generation-dialog[open], .export-dialog[open]) {
+html:has(.generation-dialog[open]) {
   overflow: hidden;
 }
 
-.generation-dialog,
-.export-dialog {
+.generation-dialog {
   width: min(420px, calc(100vw - 32px));
   max-height: calc(100dvh - 32px);
   padding: clamp(20px, 5vw, 24px);
@@ -2637,94 +2632,19 @@ html:has(.generation-dialog[open], .export-dialog[open]) {
   overscroll-behavior: contain;
 }
 
-.generation-dialog::backdrop,
-.export-dialog::backdrop {
+.generation-dialog::backdrop {
   background: rgb(15 23 42 / 0.38);
   backdrop-filter: blur(3px);
 }
 
-.generation-dialog[open],
-.export-dialog[open] {
+.generation-dialog[open] {
   animation: modal-pop 180ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.generation-dialog h2,
-.export-dialog h2 {
+.generation-dialog h2 {
   margin: 0;
   font-size: 1.125rem;
   font-weight: 600;
-}
-
-.export-dialog__summary {
-  margin: 4px 0 16px;
-  color: var(--ink-2);
-}
-
-.export-dialog__formats {
-  display: grid;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.export-dialog__format {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
-  border: 1px solid var(--rule);
-  border-radius: var(--r);
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.export-dialog__format:has(input:checked) {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-}
-
-.export-dialog__format:has(input:disabled) {
-  color: var(--ink-2);
-  cursor: default;
-}
-
-.export-dialog__format input {
-  flex: none;
-  margin: 0;
-  accent-color: var(--accent);
-}
-
-.export-dialog small {
-  display: block;
-  color: var(--ink-2);
-  font-size: 0.875rem;
-  font-weight: 400;
-}
-
-.export-dialog__count {
-  display: grid;
-  grid-template-columns: 1fr 88px;
-  align-items: center;
-  gap: 6px 12px;
-  margin-top: 12px;
-}
-
-.export-dialog__count .find-input {
-  text-align: center;
-  font-family: var(--font-num);
-}
-
-.export-dialog__count small {
-  grid-column: 1 / -1;
-}
-
-.export-dialog__actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 8px;
-  margin-top: 20px;
 }
 
 .generation-dialog__message {
@@ -2768,56 +2688,6 @@ html:has(.generation-dialog[open], .export-dialog[open]) {
   white-space: nowrap;
 }
 
-.export-toast {
-  position: fixed;
-  inset-block-start: calc(var(--topbar-height, 54px) + 12px);
-  inset-inline: 12px;
-  z-index: 30;
-  width: min(420px, calc(100% - 24px));
-  margin-inline: auto;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 12px;
-  border: 1px solid var(--rule);
-  border-radius: 12px;
-  background: var(--sheet);
-  box-shadow: 0 8px 24px rgb(15 23 42 / 0.16);
-}
-
-.export-toast__body {
-  flex: 1;
-  min-width: 0;
-}
-
-.export-toast__summary {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 8px;
-  font-size: 0.875rem;
-}
-
-.export-toast .progress__bar {
-  height: 4px;
-  margin-block-start: 6px;
-}
-
-.export-toast .btn {
-  flex: none;
-  min-height: 44px;
-}
-
-.export-toast a.btn {
-  text-decoration: none;
-}
-
-.generation-dialog__batch {
-  margin: 8px 0 0;
-  color: var(--ink-2);
-  font-size: 0.875rem;
-}
-
 .generation-dialog__actions {
   display: flex;
   justify-content: flex-end;
@@ -2831,8 +2701,7 @@ html:has(.generation-dialog[open], .export-dialog[open]) {
 
 /* ---------- Modal Viewer ---------- */
 .viewer {
-  width: max-content;
-  max-width: calc(100vw - 32px);
+  max-width: min(92vw, 760px);
   max-height: calc(100dvh - 24px);
   padding: 0;
   border: 1px solid var(--rule);
@@ -2841,19 +2710,15 @@ html:has(.generation-dialog[open], .export-dialog[open]) {
   box-shadow: 0 20px 50px rgb(15 23 42 / 0.22);
 }
 
-.viewer[open] {
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-
 .viewer::backdrop {
   background: rgb(15 23 42 / 0.45);
   backdrop-filter: blur(2px);
 }
 
 .viewer__head {
-  flex: none;
+  position: sticky;
+  top: 0;
+  z-index: 1;
   background: var(--sheet);
   display: flex;
   align-items: center;
@@ -2880,14 +2745,10 @@ html:has(.generation-dialog[open], .export-dialog[open]) {
 .viewer__body {
   display: flex;
   flex-wrap: wrap;
-  align-content: flex-start;
   align-items: stretch;
   justify-content: center;
-  min-height: 0;
   gap: 32px;
   padding: 28px 24px 24px;
-  overflow: auto;
-  overscroll-behavior: contain;
 }
 
 .viewer__body figure {
@@ -3356,7 +3217,6 @@ html:has(.generation-dialog[open], .export-dialog[open]) {
 @media (prefers-reduced-motion: reduce) {
   .workbench.is-intro .pane__body--input,
   .generation-dialog[open],
-  .export-dialog[open],
   .find-modal[open],
   .pane--input.is-expanded {
     animation: none;

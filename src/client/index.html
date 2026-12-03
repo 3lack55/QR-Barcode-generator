@@ -430,10 +430,20 @@
           </label>
         </fieldset>
         <div class="export-dialog__count" id="wrap-split-count" hidden>
-          <label for="split-count">จำนวนไฟล์</label>
-          <input type="number" class="find-input" id="split-count" min="2" max="100" step="1" value="2" inputmode="numeric"
-            aria-describedby="split-count-hint" required disabled />
-          <small id="split-count-hint" aria-live="polite"></small>
+          <div>
+            <label for="split-count">จำนวนไฟล์</label>
+            <small id="split-count-hint" aria-live="polite"></small>
+          </div>
+          <div class="export-dialog__stepper">
+            <button type="button" class="btn btn--ghost" id="split-decrease" aria-label="ลดจำนวนไฟล์" aria-controls="split-count">
+              <span class="icon" data-icon="minus"></span>
+            </button>
+            <input type="number" id="split-count" min="2" max="100" step="1" value="2" inputmode="numeric"
+              aria-describedby="split-count-hint" required disabled />
+            <button type="button" class="btn btn--ghost" id="split-increase" aria-label="เพิ่มจำนวนไฟล์" aria-controls="split-count">
+              <span class="icon" data-icon="plus"></span>
+            </button>
+          </div>
         </div>
         <div class="export-dialog__actions">
           <button type="button" class="btn btn--secondary" id="export-options-cancel">ยกเลิก</button>

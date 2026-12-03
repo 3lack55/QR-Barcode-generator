@@ -84,6 +84,8 @@ const el = {
   exportSubmit: $('export-submit'),
   split: $('split'),
   splitCount: $('split-count'),
+  splitDecrease: $('split-decrease'),
+  splitIncrease: $('split-increase'),
   wrapSplitCount: $('wrap-split-count'),
   splitCountHint: $('split-count-hint'),
   generationDialog: $('generation-dialog'),
@@ -297,7 +299,10 @@ function renderExportOptions() {
   el.splitCount.disabled = !split;
   el.exportSubmit.textContent = split ? 'ดาวน์โหลด ZIP' : 'ดาวน์โหลด Excel';
   if (split) {
-    const parts = normalizeSplitCount(el.splitCount.value, Number(el.splitCount.max));
+    const limit = Number(el.splitCount.max);
+    const parts = normalizeSplitCount(el.splitCount.value, limit);
+    el.splitDecrease.setAttribute('aria-disabled', String(parts <= Number(el.splitCount.min)));
+    el.splitIncrease.setAttribute('aria-disabled', String(parts >= limit));
     el.splitCountHint.textContent = `ไฟล์ละประมาณ ${fmt(Math.ceil(exportCount() / parts))} แถว`;
   }
 }
@@ -1028,6 +1033,14 @@ $('btn-copy-problems').addEventListener('click', async () => {
 el.generate.addEventListener('click', () => generate(el.generate));
 el.download.addEventListener('click', openExportOptions);
 el.exportForm.addEventListener('input', renderExportOptions);
+for (const [button, step] of [[el.splitDecrease, -1], [el.splitIncrease, 1]]) {
+  button.addEventListener('click', () => {
+    if (button.getAttribute('aria-disabled') === 'true') return;
+    const parts = normalizeSplitCount(el.splitCount.value, Number(el.splitCount.max));
+    el.splitCount.value = String(parts + step);
+    renderExportOptions();
+  });
+}
 el.exportForm.addEventListener('submit', (e) => {
   e.preventDefault();
   if (!el.exportDialog.open) return;

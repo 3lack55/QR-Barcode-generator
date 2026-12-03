@@ -15,6 +15,8 @@ export const ICONS = {
   copy: wrap('<rect x="8.5" y="8.5" width="11" height="11" rx="1.5"/><path d="M15.5 5.5V5A1.5 1.5 0 0 0 14 3.5H5A1.5 1.5 0 0 0 3.5 5v9A1.5 1.5 0 0 0 5 15.5h.5"/>'),
   upload: wrap('<path d="M12 15.5V4.5M7 9l5-5 5 5M5 19.5h14"/>'),
   download: wrap('<path d="M12 4v11M7 10.5l5 5 5-5M5 19.5h14"/>'),
+  minus: wrap('<path d="M6 12h12"/>'),
+  plus: wrap('<path d="M6 12h12M12 6v12"/>'),
   'arrow-up': wrap('<path d="M12 19V5M6 11l6-6 6 6"/>'),
   'arrow-down': wrap('<path d="M12 5v14M6 13l6 6 6-6"/>'),
   info: wrap('<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.8v.1" stroke-width="2.25"/>'),
