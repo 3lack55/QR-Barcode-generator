@@ -23,11 +23,12 @@ export function maskValue(value) {
  * ไม่สร้างเสมอ: ช่องว่าง, Excel แปลงเป็น E+ (ค่าเสียแล้ว), ยาวเกิน QR
  * skipProblems = true → ข้ามค่าซ้ำด้วย
  */
-export function selectTargets(results, { skipProblems }) {
+export function selectTargets(results, { skipProblems, type }) {
   const out = [];
   results.forEach((r, index) => {
     if (r.status === STATUS.EMPTY || r.status === STATUS.SCIENTIFIC || r.status === STATUS.TOOLONG) return;
     if (skipProblems && r.status !== STATUS.VALID) return;
+    if (type === 'barcode' && !r.barcode.ok) return;
     out.push({ index, value: r.value, barcodeOk: r.barcode.ok });
   });
   return out;

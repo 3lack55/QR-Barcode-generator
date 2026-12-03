@@ -1,7 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import ExcelJS from 'exceljs';
+import { PNG } from 'pngjs';
 import { parseCsv, rowsToTsv, excelCellText, decodeText, rowsFromXlsx, fileKind } from '../src/client/importer.js';
 import { parseTable } from '../src/client/parser.js';
+import { buildWorkbook } from '../src/client/exporter.js';
 
 describe('fileKind', () => {
   it('recognises supported extensions, case-insensitively', () => {
@@ -108,6 +110,39 @@ describe('rowsFromXlsx', () => {
     });
     const { rows } = await rowsFromXlsx(buf);
     expect(rows).toEqual([['a', '', 'c'], ['x', '', '']]);
+  });
+
+  it.each([
+    { hasQr: true, hasBarcode: true, barcodeImage: true },
+    { hasQr: true, hasBarcode: true, barcodeImage: false },
+    { hasQr: true, hasBarcode: false, barcodeImage: false },
+    { hasQr: false, hasBarcode: true, barcodeImage: true },
+  ])('reimports app exports as data with the original code column ($hasQr / $hasBarcode / $barcodeImage)', async ({
+    hasQr, hasBarcode, barcodeImage,
+  }) => {
+    const png = PNG.sync.write(new PNG({ width: 1, height: 1 }));
+    const image = { url: `data:image/png;base64,${png.toString('base64')}`, w: 1, h: 1 };
+    const codes = { qr: hasQr ? image : undefined, barcode: barcodeImage ? image : undefined };
+    const wb = await buildWorkbook([{ no: 3, value: '000123', extras: ['keep'], codes }], {
+      extraHeaders: ['QR Code'], valueHeader: 'Product', hasQr, hasBarcode,
+    });
+    expect(await rowsFromXlsx(await wb.xlsx.writeBuffer())).toEqual({
+      rows: [['ลำดับ', 'Product', 'QR Code'], ['3', '000123', 'keep']],
+      sheet: 'QR & Barcode',
+      layout: { column: 1, hasHeader: true },
+    });
+  });
+
+  it('keeps similarly named columns when the workbook came from elsewhere', async () => {
+    const buf = await xlsx((wb) => {
+      const ws = wb.addWorksheet('QR & Barcode');
+      ws.addRow(['ลำดับ', 'Product', 'QR Code', 'Barcode']);
+      ws.addRow([1, '000123', '', '']);
+    });
+    expect(await rowsFromXlsx(buf)).toEqual({
+      rows: [['ลำดับ', 'Product', 'QR Code', 'Barcode'], ['1', '000123', '', '']],
+      sheet: 'QR & Barcode',
+    });
   });
 
   it('throws a Thai message when the workbook has no data', async () => {

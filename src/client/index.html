@@ -4,166 +4,477 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>QR &amp; Barcode Generator</title>
+    <link rel="stylesheet" href="./fonts.css" />
+    <link rel="stylesheet" href="./styles.css" />
   </head>
   <body>
-    <header class="masthead">
-      <div class="masthead__inner">
-        <h1 class="masthead__title">สร้าง QR &amp; Barcode</h1>
-      </div>
-    </header>
-
-    <main class="workspace">
-      <section class="pane pane--input" aria-labelledby="step-paste">
-        <h2 class="step" id="step-paste"><span class="step__no">1</span>วางหรือนำเข้าข้อมูล</h2>
-
-        <label class="visually-hidden" for="paste">ข้อมูลที่วางจาก Excel</label>
-        <div class="paste-box">
-          <div class="gutter" id="gutter" aria-hidden="true"></div>
-        <textarea
-          id="paste"
-          class="paste"
-          spellcheck="false"
-          autocomplete="off"
-          placeholder="คัดลอกข้อมูลจาก Excel แล้ววางที่นี่ (Ctrl+V หรือกดค้างแล้วเลือก วาง)&#10;หรือกด นำเข้าไฟล์ / ลากไฟล์ .xlsx .csv มาวางที่กล่องนี้&#10;&#10;หนึ่งบรรทัดต่อหนึ่งรหัส วางได้ทั้งคอลัมน์เดียว หรือหลายคอลัมน์ แล้วเลือกคอลัมน์ที่จะสร้างรหัส"
-        ></textarea>
+    <div class="app">
+      <div class="intro-backdrop" aria-hidden="true"></div>
+      <header class="topbar">
+        <div class="topbar__left">
+          <h1 class="topbar__title">
+            <button type="button" class="topbar__brand" id="btn-home" aria-label="QR &amp; Barcode Generator กลับหน้าแรก">
+              <span class="brand-mark" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                  <rect x="3.5" y="3.5" width="7" height="7" rx="1.2" />
+                  <rect x="13.5" y="3.5" width="7" height="7" rx="1.2" />
+                  <rect x="3.5" y="13.5" width="7" height="7" rx="1.2" />
+                  <path d="M14 14v6.5M17.5 14v6.5M20.5 14v6.5" />
+                </svg>
+              </span>
+              <span>QR &amp; Barcode Generator</span>
+            </button>
+          </h1>
         </div>
 
-        <div class="paste-meta">
-          <span id="paste-count" class="paste-meta__count">ยังไม่มีข้อมูล</span>
-          <div class="paste-meta__actions">
-            <button type="button" class="btn btn--quiet" id="btn-import">
-              <span class="icon" data-icon="upload"></span><span id="import-text">นำเข้าไฟล์</span>
+        <div class="topbar__cta">
+          <div class="dock__buttons">
+            <button
+              type="button"
+              class="btn btn--settings"
+              id="btn-settings"
+              aria-label="ตั้งค่า"
+              aria-haspopup="dialog"
+              aria-controls="settings-drawer"
+              aria-expanded="false"
+            >
+              <span class="icon btn--settings__icon" data-icon="settings"></span>
+              <span class="btn--settings__label">ตั้งค่า</span>
+              <span class="btn--settings__badge" id="settings-badge">QR + Barcode · กลาง</span>
             </button>
-            <input type="file" id="file-input" accept=".xlsx,.xlsm,.csv,.txt,.tsv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv,text/plain" hidden />
-            <button type="button" class="btn btn--quiet" id="btn-sample" data-dev-only>ลองใช้ข้อมูลตัวอย่าง</button>
-            <button type="button" class="btn btn--quiet" id="btn-clear" hidden>
-              <span class="icon" data-icon="trash"></span>ล้างข้อมูล
-            </button>
+            <div class="topbar__action" id="topbar-action" hidden>
+              <button type="button" class="btn btn--primary" id="btn-generate" disabled>สร้างรหัส</button>
+              <button type="button" class="btn btn--download" id="btn-download" hidden>
+                <span class="icon" data-icon="download"></span><span id="download-text">ดาวน์โหลด Excel</span>
+              </button>
+            </div>
           </div>
         </div>
-        <p class="import-error" id="import-error" role="alert" hidden></p>
 
-        <fieldset class="options" id="options" hidden>
-          <legend class="visually-hidden">ตัวเลือกการอ่านข้อมูล</legend>
-          <div class="field" id="field-column">
-            <label for="id-column">คอลัมน์ที่จะสร้างรหัส</label>
-            <select id="id-column"></select>
+      </header>
+
+      <main class="workbench is-intro" id="workbench">
+        <section class="pane pane--input" id="pane-input" aria-labelledby="step-paste">
+          <div class="pane__head">
+            <h2 class="pane__title" id="step-paste">
+              <span class="step-pill">1</span>
+              <span>วางหรือนำเข้าข้อมูล</span>
+            </h2>
+            <span id="paste-count" class="count-pill">ยังไม่มีข้อมูล</span>
           </div>
-          <label class="check">
-            <input type="checkbox" id="has-header" />
-            <span>แถวแรกเป็นหัวตาราง (ไม่ต้องตรวจ)</span>
-          </label>
-        </fieldset>
 
-        <section class="generate" aria-labelledby="step-generate">
-          <h2 class="step" id="step-generate"><span class="step__no">3</span>สร้างรหัส</h2>
+          <div class="pane__body pane__body--input">
+            <div class="paste-field">
+              <div class="empty-hero">
+                <span class="empty-hero__badge icon" data-icon="logo" aria-hidden="true"></span>
+                <h2 class="empty-hero__title">วางข้อมูลเพื่อสร้าง QR &amp; Barcode</h2>
+                <p class="empty-hero__sub">วางข้อมูลจาก Excel หรือลากไฟล์ .xlsx หรือ .csv ลงในช่องด้านล่าง</p>
+              </div>
+              <label class="visually-hidden" for="paste">วางข้อมูลจาก Excel</label>
+              <div class="paste-label-row">
+                <label
+                  class="icon-toggle"
+                  id="wrap-has-header"
+                  hidden
+                  aria-label="แถวแรกเป็นหัวตาราง (ไม่ต้องตรวจ)"
+                  data-tooltip="แถวแรกเป็นหัวตาราง (ไม่ต้องตรวจ)"
+                >
+                  <input type="checkbox" id="has-header" />
+                  <span class="icon" data-icon="header"></span>
+                  <span class="icon-toggle__text">หัวตาราง</span>
+                </label>
+                <div class="col-picker" id="options" hidden>
+                  <div class="col-picker__field" id="field-column">
+                    <label class="visually-hidden" for="id-column">คอลัมน์ที่จะสร้างรหัส</label>
+                    <select id="id-column" aria-label="คอลัมน์ที่จะสร้างรหัส" title="คอลัมน์ที่จะสร้างรหัส"></select>
+                  </div>
+                </div>
+                <div class="paste-tools" id="paste-tools">
+                  <input type="file" id="file-input" accept=".xlsx,.xlsm,.csv,.txt,.tsv" hidden />
+                  <button
+                    type="button"
+                    class="btn btn--tool btn--icon-only"
+                    id="btn-find"
+                    aria-label="ค้นหาและแทนที่ (Ctrl+F)"
+                    data-tooltip="ค้นหาและแทนที่"
+                  >
+                    <span class="icon" data-icon="search"></span>
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn--tool btn--icon-only"
+                    id="btn-trim"
+                    hidden
+                    aria-label="จัดระเบียบช่องว่างและลบบรรทัดว่าง"
+                    data-tooltip="จัดระเบียบช่องว่าง / ลบบรรทัดว่าง"
+                  >
+                    <span class="icon" data-icon="clean"></span>
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn--tool btn--icon-only"
+                    id="btn-expand"
+                    aria-label="ขยายเต็มจอ"
+                    aria-pressed="false"
+                    data-tooltip="ขยายเต็มจอ"
+                  >
+                    <span class="icon" data-icon="expand"></span>
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn--clear-inline btn--icon-only"
+                    id="btn-clear"
+                    hidden
+                    aria-label="ล้างข้อมูล"
+                    data-tooltip="ล้างข้อมูล"
+                  >
+                    <span class="icon" data-icon="trash"></span>
+                  </button>
+                </div>
+              </div>
 
-          <div class="setting">
-            <span class="setting__label" id="lbl-type">ชนิดรหัส</span>
-            <div class="seg" role="radiogroup" aria-labelledby="lbl-type">
-              <label><input type="radio" name="type" value="both" checked /><span>QR และ Barcode</span></label>
-              <label><input type="radio" name="type" value="qr" /><span>QR อย่างเดียว</span></label>
-              <label><input type="radio" name="type" value="barcode" /><span>Barcode อย่างเดียว</span></label>
+              <div class="paste-box" id="paste-box">
+                <div class="gutter" id="gutter" aria-hidden="true"></div>
+                <textarea
+                  id="paste"
+                  class="paste"
+                  spellcheck="false"
+                  autocomplete="off"
+                  placeholder="พิมพ์หรือวางข้อมูลที่นี่"
+                ></textarea>
+                <div class="paste-gutter-header" id="paste-gutter-header" aria-hidden="true" hidden>หัว</div>
+                <div class="paste-header-preview" id="paste-header-preview" aria-hidden="true" hidden>
+                  <span id="paste-header-text"></span>
+                </div>
+                <div class="drop-guide" aria-hidden="true">
+                  <span class="icon" data-icon="upload"></span>
+                  <strong>ปล่อยไฟล์ที่นี่</strong>
+                  <span>รองรับ Excel, CSV</span>
+                </div>
+              </div>
+
+              <div class="empty-import" id="empty-import">
+                <button
+                  type="button"
+                  class="btn btn--tool"
+                  id="btn-import"
+                  aria-label="นำเข้าไฟล์"
+                  data-tooltip="นำเข้าไฟล์"
+                >
+                  <span class="icon" data-icon="upload" aria-hidden="true"></span>
+                  <span class="import-label" id="import-label" aria-hidden="true">นำเข้าไฟล์</span>
+                </button>
+              </div>
+
+              <p class="import-error" id="import-error" role="alert" hidden></p>
+
+              <div class="empty-hints" aria-hidden="true">
+                <span class="empty-hint"><kbd>Ctrl</kbd> + <kbd>V</kbd> เพื่อวางข้อมูล</span>
+                <span class="empty-hint__sep">·</span>
+                <span class="empty-hint">รองรับหลายคอลัมน์จาก Excel</span>
+              </div>
+
+              <div class="editor-status" id="editor-status" hidden>
+                <span id="editor-cursor">บรรทัด 1, คอลัมน์ 1</span>
+                <span id="editor-stats">0 แถว</span>
+              </div>
             </div>
           </div>
-
-          <div class="setting">
-            <span class="setting__label" id="lbl-size">ขนาด</span>
-            <div class="seg" role="radiogroup" aria-labelledby="lbl-size">
-              <label><input type="radio" name="size" value="small" /><span>เล็ก</span></label>
-              <label><input type="radio" name="size" value="medium" checked /><span>กลาง</span></label>
-              <label><input type="radio" name="size" value="large" /><span>ใหญ่</span></label>
-            </div>
-          </div>
-
-          <div class="setting setting--checks">
-            <label class="check" id="wrap-show-text">
-              <input type="checkbox" id="show-text" checked />
-              <span>แสดงข้อความใต้ Barcode</span>
-            </label>
-            <label class="check check--sub" id="wrap-mask">
-              <input type="checkbox" id="mask" />
-              <span>ซ่อนบางส่วน เหลือ 4 ตัวท้าย (เช่น XXXXXXX5678)</span>
-            </label>
-            <label class="check" id="wrap-skip" hidden>
-              <input type="checkbox" id="skip" checked />
-              <span id="skip-text">ข้ามค่าที่ซ้ำ</span>
-            </label>
-          </div>
-
-          <label class="check" id="wrap-include-extra" hidden>
-            <input type="checkbox" id="include-extra" checked />
-            <span id="include-extra-text">ใส่คอลัมน์อื่นลงในไฟล์ Excel ด้วย</span>
-          </label>
-
-          <div class="generate__action">
-            <button type="button" class="btn btn--primary" id="btn-generate" disabled>สร้างรหัส</button>
-            <button type="button" class="btn btn--primary" id="btn-download" hidden>
-              <span class="icon" data-icon="download"></span><span id="download-text">ดาวน์โหลด Excel</span>
-            </button>
-            <button type="button" class="btn btn--quiet" id="btn-cancel" hidden>ยกเลิก</button>
-          </div>
-          <div class="progress" id="progress" hidden>
-            <div class="progress__bar"><span id="progress-fill"></span></div>
-          </div>
-          <p class="generate__note" id="generate-note" role="status" aria-live="polite">วางข้อมูลก่อน แล้วปุ่มนี้จะใช้ได้</p>
         </section>
-      </section>
 
-      <section class="pane pane--result" aria-labelledby="step-check">
-        <h2 class="step" id="step-check"><span class="step__no">2</span>ตรวจข้อมูล</h2>
+        <section class="pane pane--result" aria-labelledby="step-check">
+          <div class="pane__head">
+            <h2 class="pane__title" id="step-check">
+              <span class="step-pill">2</span>
+              <span>ตรวจข้อมูล</span>
+            </h2>
+            <div class="pane__head-actions" id="result-actions" hidden>
+              <div class="filters" role="group" aria-label="กรองรายการ">
+                <button type="button" class="filter" data-filter="all" aria-pressed="true">
+                  <span>ทั้งหมด</span><b id="count-all">0</b>
+                </button>
+                <button type="button" class="filter filter--valid" data-filter="valid" aria-pressed="false">
+                  <span>พร้อมสร้าง</span><b id="count-valid">0</b>
+                </button>
+                <button type="button" class="filter filter--problem" data-filter="problem" aria-pressed="false">
+                  <span>ต้องแก้ไข</span><b id="count-problem">0</b>
+                </button>
+              </div>
+              <button type="button" class="btn btn--secondary btn--sm" id="btn-copy-problems" hidden>
+                <span class="icon" data-icon="copy"></span><span id="copy-problems-text">คัดลอกรายการที่ต้องแก้ไข</span>
+              </button>
+            </div>
+          </div>
 
-        <div id="empty" class="empty">
-          <p class="empty__lead">วางข้อมูลทางซ้าย แล้วผลการตรวจจะขึ้นที่นี่ทันที</p>
-          <ul class="empty__list">
-            <li><span class="mark mark--valid"><span class="icon" data-icon="valid"></span></span>ข้อความหรือตัวเลขอะไรก็ได้ พร้อมสร้างรหัส</li>
-            <li><span class="mark mark--duplicate"><span class="icon" data-icon="duplicate"></span></span>ค่าซ้ำกับแถวก่อนหน้า (เลือกข้ามได้)</li>
-            <li><span class="mark mark--scientific"><span class="icon" data-icon="scientific"></span></span>ตัวเลขที่ Excel แปลงเป็น 1.23E+12 ต้องแก้ใน Excel ก่อน</li>
-            <li><span class="mark mark--info"><span class="icon" data-icon="info"></span></span>ภาษาไทยหรือข้อความยาวเกิน 80 ตัว ได้เฉพาะ QR (Barcode ใส่ไม่ได้)</li>
-          </ul>
-          <button type="button" class="btn btn--outline" id="btn-sample-empty" data-dev-only>ยังไม่มีข้อมูล? ลองใช้ข้อมูลตัวอย่าง</button>
+          <div class="pane__body pane__body--result">
+            <div id="empty" class="empty">
+              <span class="empty__icon" aria-hidden="true"><span class="icon" data-icon="sample"></span></span>
+              <p class="empty__lead">ยังไม่มีข้อมูลสำหรับตรวจสอบ</p>
+              <p class="empty__sub">วางข้อมูลจาก Excel ในช่องด้านซ้าย แล้วผลการตรวจจะแสดงที่นี่ทันที</p>
+            </div>
+
+            <div id="result" class="result" hidden>
+              <p class="alert" id="generation-error" role="alert" hidden></p>
+              <div id="alerts"></div>
+              <p id="breakdown" class="breakdown"></p>
+
+              <div class="ledger-wrap" id="ledger-wrap" role="region" aria-label="ตารางผลตรวจข้อมูล" tabindex="0">
+                <table class="ledger" role="table">
+                  <thead role="rowgroup">
+                    <tr role="row">
+                      <th scope="col" class="ledger__no">แถว</th>
+                      <th scope="col" id="th-serial">ข้อมูล</th>
+                      <th scope="col" class="ledger__codes" id="th-codes" hidden>รหัส</th>
+                      <th scope="col" class="ledger__stub">สถานะ</th>
+                    </tr>
+                  </thead>
+                  <tbody id="rows" role="rowgroup"></tbody>
+                </table>
+                <p id="filter-empty" class="filter-empty" hidden></p>
+              </div>
+              <nav class="ledger-pagination" id="ledger-pagination" aria-label="หน้าผลตรวจข้อมูล" hidden>
+                <button type="button" class="btn btn--secondary" id="ledger-prev" aria-label="ผลตรวจหน้าก่อนหน้า">ก่อนหน้า</button>
+                <span id="ledger-range" role="status"></span>
+                <button type="button" class="btn btn--secondary" id="ledger-next" aria-label="ผลตรวจหน้าถัดไป">ถัดไป</button>
+              </nav>
+            </div>
+          </div>
+        </section>
+
+      </main>
+      <nav class="page-jumps" id="page-jumps" aria-label="เลื่อนหน้า" hidden>
+        <button type="button" class="btn btn--secondary" id="jump-up" aria-label="ไปบนสุด" title="ไปบนสุด">
+          <span class="icon" data-icon="arrow-up"></span>
+        </button>
+        <button type="button" class="btn btn--secondary" id="jump-down" aria-label="ไปล่างสุด" title="ไปล่างสุด">
+          <span class="icon" data-icon="arrow-down"></span>
+        </button>
+      </nav>
+    </div>
+
+    <div class="drawer-backdrop" id="settings-backdrop" hidden></div>
+    <aside
+      class="drawer"
+      id="settings-drawer"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="settings-title"
+      aria-hidden="true"
+      inert
+    >
+      <div class="drawer__head">
+        <h2 class="drawer__title" id="settings-title">ตั้งค่ารหัสและส่งออก</h2>
+        <button type="button" class="btn btn--ghost drawer__close" id="settings-close" aria-label="ปิดหน้าต่างตั้งค่า">
+          <span class="icon" data-icon="close"></span>
+        </button>
+      </div>
+
+      <div class="drawer__body">
+        <div class="drawer__section">
+          <span class="drawer__label" id="lbl-type">ชนิดรหัส</span>
+          <div class="type-cards" role="radiogroup" aria-labelledby="lbl-type">
+            <label class="type-card">
+              <input type="radio" name="type" value="both" checked />
+              <span class="type-card__box">
+                <span class="type-card__art" aria-hidden="true">
+                  <svg viewBox="0 0 48 24" width="48" height="24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="2" y="4" width="6" height="6" rx="1" />
+                    <rect x="10.5" y="4" width="6" height="6" rx="1" />
+                    <rect x="2" y="12.5" width="6" height="6" rx="1" />
+                    <path d="M11 13.5h4.5v4.5H11z" />
+                    <path d="M27 4.5v15M31.5 4.5v15M35.5 4.5v15M40 4.5v15M44.5 4.5v15" />
+                  </svg>
+                </span>
+                <span class="type-card__name">QR + Barcode</span>
+              </span>
+            </label>
+
+            <label class="type-card">
+              <input type="radio" name="type" value="qr" />
+              <span class="type-card__box">
+                <span class="type-card__art" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="3" y="3" width="7" height="7" rx="1.2" />
+                    <rect x="14" y="3" width="7" height="7" rx="1.2" />
+                    <rect x="3" y="14" width="7" height="7" rx="1.2" />
+                    <path d="M14 14h3v3h-3zM20 14v3M14 20h6" />
+                  </svg>
+                </span>
+                <span class="type-card__name">QR</span>
+              </span>
+            </label>
+
+            <label class="type-card">
+              <input type="radio" name="type" value="barcode" />
+              <span class="type-card__box">
+                <span class="type-card__art" aria-hidden="true">
+                  <svg viewBox="0 0 28 24" width="28" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+                    <path d="M3 5v14M7 5v14M10 5v14M14 5v14M17 5v14M21 5v14M25 5v14" />
+                  </svg>
+                </span>
+                <span class="type-card__name">Barcode</span>
+              </span>
+            </label>
+          </div>
         </div>
 
-        <div id="result" hidden>
-          <div id="alerts"></div>
-          <div class="toolbar">
-          <div class="filters" role="group" aria-label="กรองรายการ">
-            <button type="button" class="filter" data-filter="all" aria-pressed="true">ทั้งหมด <b id="count-all">0</b></button>
-            <button type="button" class="filter filter--valid" data-filter="valid" aria-pressed="false">พร้อมสร้าง <b id="count-valid">0</b></button>
-            <button type="button" class="filter filter--problem" data-filter="problem" aria-pressed="false">ต้องแก้ไข <b id="count-problem">0</b></button>
-          </div>
-          <button type="button" class="btn btn--quiet" id="btn-copy-problems" hidden>
-            <span class="icon" data-icon="copy"></span><span id="copy-problems-text">คัดลอกรายการที่ต้องแก้ไข</span>
-          </button>
-          </div>
-          <p id="breakdown" class="breakdown"></p>
-
-          <div class="ledger-wrap">
-            <table class="ledger">
-              <thead>
-                <tr>
-                  <th scope="col" class="ledger__no">แถว</th>
-                  <th scope="col" id="th-serial">ข้อมูล</th>
-                  <th scope="col" class="ledger__codes" id="th-codes" hidden>รหัส</th>
-                  <th scope="col" class="ledger__stub">สถานะ</th>
-                </tr>
-              </thead>
-              <tbody id="rows"></tbody>
-            </table>
-            <p id="filter-empty" class="filter-empty" hidden></p>
-            <button type="button" class="btn btn--outline more" id="btn-more" hidden></button>
+        <div class="drawer__section">
+          <span class="drawer__label" id="lbl-size">ขนาดภาพ</span>
+          <div class="size-seg" role="radiogroup" aria-labelledby="lbl-size">
+            <span class="size-seg__thumb" aria-hidden="true"></span>
+            <label class="size-seg__opt">
+              <input type="radio" name="size" value="small" />
+              <span><strong>เล็ก</strong><small>120 px</small></span>
+            </label>
+            <label class="size-seg__opt">
+              <input type="radio" name="size" value="medium" checked />
+              <span><strong>กลาง</strong><small>200 px</small></span>
+            </label>
+            <label class="size-seg__opt">
+              <input type="radio" name="size" value="large" />
+              <span><strong>ใหญ่</strong><small>300 px</small></span>
+            </label>
           </div>
         </div>
-      </section>
-    </main>
+
+        <div class="drawer__section">
+          <span class="drawer__label">การแสดงผล Barcode</span>
+          <div class="switch-list">
+            <label class="switch-row" id="wrap-show-text">
+              <span class="switch-row__text">
+                <strong>แสดงข้อความใต้ Barcode</strong>
+                <small>พิมพ์รหัสกำกับไว้ด้านล่างแท่งบาร์โค้ด</small>
+              </span>
+              <span class="switch">
+                <input type="checkbox" id="show-text" checked />
+                <span class="switch__track"></span>
+              </span>
+            </label>
+
+            <label class="switch-row" id="wrap-mask">
+              <span class="switch-row__text">
+                <strong>ซ่อนข้อความ เหลือ 4 ตัวท้าย</strong>
+                <small>เช่น XXXXXXXXX0708</small>
+              </span>
+              <span class="switch">
+                <input type="checkbox" id="mask" />
+                <span class="switch__track"></span>
+              </span>
+            </label>
+          </div>
+        </div>
+
+        <div class="drawer__section" id="drawer-export-section">
+          <span class="drawer__label">การส่งออก Excel</span>
+          <div class="switch-list">
+            <label class="switch-row" id="wrap-skip" hidden>
+              <span class="switch-row__text">
+                <strong id="skip-text">ข้ามค่าที่ซ้ำ</strong>
+                <small>สร้างรหัสเฉพาะแถวที่ไม่ซ้ำกับด้านบน</small>
+              </span>
+              <span class="switch">
+                <input type="checkbox" id="skip" checked />
+                <span class="switch__track"></span>
+              </span>
+            </label>
+
+            <label class="switch-row" id="wrap-include-extra" hidden>
+              <span class="switch-row__text">
+                <strong id="include-extra-text">ใส่คอลัมน์อื่นลงในไฟล์ Excel ด้วย</strong>
+                <small>แนบคอลัมน์ข้อมูลเสริมจากต้นฉบับลงไฟล์ส่งออก</small>
+              </span>
+              <span class="switch">
+                <input type="checkbox" id="include-extra" checked />
+                <span class="switch__track"></span>
+              </span>
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <div class="drawer__foot">
+        <button type="button" class="btn btn--ghost btn--sm" id="btn-reset-settings">รีเซ็ตค่าเริ่มต้น</button>
+        <button type="button" class="btn btn--primary" id="settings-done">เสร็จสิ้น</button>
+      </div>
+    </aside>
+
+    <dialog class="generation-dialog" id="generation-dialog" aria-labelledby="generation-title" aria-describedby="generation-message">
+      <h2 id="generation-title">กำลังสร้างรหัส</h2>
+      <p class="generation-dialog__message" id="generation-message" role="status">รอให้สร้างรหัสเสร็จ หรือกดยกเลิก</p>
+      <div class="generation-dialog__counts" aria-hidden="true">
+        <span id="progress-count"></span>
+        <span class="progress__text" id="progress-text">0%</span>
+      </div>
+      <div class="progress__bar" id="progress-bar" role="progressbar" aria-labelledby="generation-title"
+        aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <span id="progress-fill"></span>
+      </div>
+      <p class="generation-dialog__batch" id="generation-batch" aria-hidden="true" hidden></p>
+      <div class="generation-dialog__actions">
+        <button type="button" class="btn btn--secondary" id="btn-cancel" autofocus>ยกเลิก</button>
+      </div>
+    </dialog>
 
     <dialog class="viewer" id="viewer" aria-labelledby="viewer-title">
       <div class="viewer__head">
         <h2 class="viewer__title" id="viewer-title"></h2>
-        <button type="button" class="btn btn--quiet viewer__close" id="viewer-close">ปิด</button>
+        <button type="button" class="btn btn--secondary btn--sm viewer__close" id="viewer-close" autofocus>ปิด</button>
       </div>
-      <div class="viewer__body" id="viewer-body"></div>
-      <p class="viewer__hint">ภาพขนาดจริงตามที่ตั้งไว้ ใช้สแกนทดสอบจากหน้าจอได้</p>
+      <div class="viewer__body" id="viewer-body" role="region" aria-label="ตัวอย่างรหัส" tabindex="0"></div>
+    </dialog>
+
+    <dialog class="find-modal" id="find-modal" aria-labelledby="find-modal-title">
+      <div class="find-modal__head">
+        <h2 class="find-modal__title" id="find-modal-title">ค้นหาและแทนที่</h2>
+        <button type="button" class="btn btn--ghost drawer__close" id="btn-find-close" aria-label="ปิดหน้าต่างค้นหาและแทนที่">
+          <span class="icon" data-icon="close"></span>
+        </button>
+      </div>
+
+      <div class="find-modal__body">
+        <div class="find-field">
+          <div class="find-field__head">
+            <label for="find-input">ค้นหาข้อความ</label>
+            <span class="find-badge" id="find-count"></span>
+          </div>
+          <input type="text" id="find-input" class="find-input" placeholder="พิมพ์ข้อความหรือตัวเลขที่ต้องการค้นหา..." autocomplete="off" />
+        </div>
+
+        <div class="find-field">
+          <label for="replace-input">แทนที่ด้วย</label>
+          <input type="text" id="replace-input" class="find-input" placeholder="ปล่อยว่างหากต้องการลบข้อความที่ค้นหา" autocomplete="off" />
+        </div>
+
+        <div class="find-opts">
+          <label class="check">
+            <input type="checkbox" id="find-col-only" checked />
+            <span id="find-col-label">เฉพาะคอลัมน์ที่เลือก (ไม่แตะแถวหัวตาราง)</span>
+          </label>
+          <label class="check">
+            <input type="checkbox" id="find-case" />
+            <span>ตรงตัวพิมพ์เล็ก-ใหญ่</span>
+          </label>
+        </div>
+
+        <div class="find-warning" id="find-warning" hidden role="alert"></div>
+
+        <div class="find-preview" id="find-preview" hidden>
+          <span class="find-preview__title">ตัวอย่างแถวที่จะเปลี่ยน</span>
+          <ul class="find-preview__list" id="find-preview-list"></ul>
+        </div>
+
+        <div class="find-done" id="find-done" hidden role="status">
+          <span id="find-done-text"></span>
+          <button type="button" class="btn btn--secondary btn--xs" id="btn-replace-undo">
+            <span class="icon" data-icon="undo"></span>เลิกทำ
+          </button>
+        </div>
+      </div>
+
+      <div class="find-modal__foot">
+        <button type="button" class="btn btn--secondary" id="btn-find-next" disabled>ค้นหาถัดไป</button>
+        <button type="button" class="btn btn--primary" id="btn-replace-all" disabled>แทนที่ทั้งหมด</button>
+      </div>
     </dialog>
 
     <script type="module" src="./main.js"></script>

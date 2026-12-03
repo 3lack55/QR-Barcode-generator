@@ -129,17 +129,15 @@ describe('buildWorkbook', () => {
   });
 });
 
-describe('large data (more than 2,000 rows)', () => {
-  it('exports every row into one workbook, nothing dropped', async () => {
-    const n = 2500;
-    const big = Array.from({ length: n }, (_, i) => ({ value: `ITEM-${i}`, status: 'valid' }));
-    const img = { url: pngDataUrl(4, 4), w: 4, h: 4 };
-    const bigCodes = new Map(big.map((_, i) => [i, { qr: img }]));
-    const rows = exportRows({ results: big, source: big.map((r) => [r.value]), extraCols: [], codes: bigCodes, skipProblems: true, includeExtra: false });
-    expect(rows).toHaveLength(n);
-    const wb = await buildWorkbook(rows, { extraHeaders: [], hasQr: true, hasBarcode: false });
-    const ws = wb.getWorksheet(1);
-    expect(ws.rowCount).toBe(n + 1);
-    expect(ws.getRow(n + 1).getCell(2).value).toBe(`ITEM-${n - 1}`);
-  });
+it('exports all 2,500 rows and their codes into one workbook', async () => {
+  const count = 2500;
+  const results = Array.from({ length: count }, (_, i) => ({ value: `ITEM-${i}`, status: 'valid' }));
+  const img = { url: pngDataUrl(4, 4), w: 4, h: 4 };
+  const codes = new Map(results.map((_, i) => [i, { qr: img }]));
+  const rows = exportRows({ results, source: results.map((r) => [r.value]), extraCols: [], codes, skipProblems: true, includeExtra: false });
+  const wb = await buildWorkbook(rows, { extraHeaders: [], hasQr: true, hasBarcode: false });
+  const ws = wb.getWorksheet(1);
+  expect(ws.rowCount).toBe(count + 1);
+  expect(ws.getRow(count + 1).getCell(2).value).toBe('ITEM-2499');
+  expect(ws.getImages()).toHaveLength(count);
 });

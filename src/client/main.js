@@ -1,5 +1,3 @@
-import './fonts.css';
-import './styles.css';
 import { parseTable, guessColumn, hasHeaderRow, lineLabels } from './parser.js';
 import { validateValues, STATUS } from './validator.js';
 import { describeStatus, barcodeNote } from './messages.js';
@@ -11,17 +9,26 @@ import { saveAs } from 'file-saver';
 import { problemsTsv } from './report.js';
 import { readImportFile, rowsToTsv } from './importer.js';
 
-const CHUNK_SIZE = 1000; // สร้างรหัสทีละก้อน (ข้อมูลกี่แถวก็ได้ ไม่ตัดทิ้ง)
-const PAGE_SIZE = 500; // ตารางแสดงทีละ 500 แถว ข้อมูลหลักหมื่นหน้าเว็บจะไม่หน่วง
-const BIG_ROWS = 5000; // เกินนี้แจ้งว่าจะใช้เวลานานขึ้น
+const GENERATION_CHUNK_SIZE = 1000;
+const LARGE_BATCH_ROWS = 5000;
+const DESKTOP_RESULT_PAGE_SIZE = 500;
+const MOBILE_RESULT_PAGE_SIZE = 15;
+const mobileResults = window.matchMedia('(max-width: 640px)');
+const stackedWorkspace = window.matchMedia('(max-width: 960px)');
 
 const $ = (id) => document.getElementById(id);
 const el = {
   paste: $('paste'),
   pasteBox: document.querySelector('.paste-box'),
+  workbench: $('workbench'),
+  pasteHeaderPreview: $('paste-header-preview'),
+  pasteHeaderText: $('paste-header-text'),
+  pasteGutterHeader: $('paste-gutter-header'),
   gutter: $('gutter'),
   importBtn: $('btn-import'),
-  importText: $('import-text'),
+  importLabel: $('import-label'),
+  emptyImport: $('empty-import'),
+  pasteTools: $('paste-tools'),
   fileInput: $('file-input'),
   importError: $('import-error'),
   count: $('paste-count'),
@@ -29,15 +36,21 @@ const el = {
   options: $('options'),
   fieldColumn: $('field-column'),
   column: $('id-column'),
+  wrapHasHeader: $('wrap-has-header'),
   hasHeader: $('has-header'),
   empty: $('empty'),
   result: $('result'),
+  resultActions: $('result-actions'),
   alerts: $('alerts'),
   breakdown: $('breakdown'),
   rows: $('rows'),
+  ledger: $('ledger-wrap'),
+  ledgerPagination: $('ledger-pagination'),
+  ledgerPrev: $('ledger-prev'),
+  ledgerNext: $('ledger-next'),
+  ledgerRange: $('ledger-range'),
   thSerial: $('th-serial'),
   filterEmpty: $('filter-empty'),
-  more: $('btn-more'),
   filters: document.querySelectorAll('.filter'),
   thCodes: $('th-codes'),
   showText: $('show-text'),
@@ -47,15 +60,22 @@ const el = {
   wrapSkip: $('wrap-skip'),
   skip: $('skip'),
   skipText: $('skip-text'),
+  topbarAction: $('topbar-action'),
   generate: $('btn-generate'),
   download: $('btn-download'),
   downloadText: $('download-text'),
   wrapIncludeExtra: $('wrap-include-extra'),
   includeExtra: $('include-extra'),
   includeExtraText: $('include-extra-text'),
+  generationDialog: $('generation-dialog'),
+  generationMessage: $('generation-message'),
+  generationBatch: $('generation-batch'),
+  generationError: $('generation-error'),
   cancel: $('btn-cancel'),
-  progress: $('progress'),
+  progressBar: $('progress-bar'),
+  progressCount: $('progress-count'),
   progressFill: $('progress-fill'),
+  progressText: $('progress-text'),
   // ข้อความใต้ปุ่มเป็นตัวเลือก: ถ้าลบออกจาก HTML ให้เขียนลง element ลอยแทน หน้าเว็บจะไม่พัง
   note: $('generate-note') || document.createElement('p'),
   viewer: $('viewer'),
@@ -64,16 +84,18 @@ const el = {
 };
 
 const state = {
+  hasUsedWorkspace: false,
   table: [], // ทุกแถวที่วาง (รวมหัวตาราง)
   col: 0, // คอลัมน์ที่จะสร้างรหัส
   hasHeader: false,
   filter: 'all',
-  shown: PAGE_SIZE, // จำนวนแถวที่แสดงในตาราง (กด "แสดงเพิ่ม" เพื่อเพิ่ม)
+  resultPage: 0,
   results: [],
   undoText: null,
   importedFrom: null, // { name, sheet? } เมื่อข้อมูลมาจากไฟล์ (ล้างเมื่อแก้ข้อความเอง)
   codes: null, // Map<index, {qr?, barcode?}> หลังกดสร้าง
   codesFor: null, // การตั้งค่าที่ใช้สร้าง codes ชุดนี้
+  imageCache: null, // ภาพของข้อมูลชุดปัจจุบัน เก็บไว้ใช้เมื่อสลับชนิดรหัส
   job: null, // { cancelled } ระหว่างกำลังสร้าง
   exporting: false,
 };
@@ -89,13 +111,17 @@ const escapeHtml = (s) =>
 
 // ---------- อ่านข้อมูล ----------
 
-/** fresh = ข้อมูลชุดใหม่ (วาง/ตัวอย่าง) → เลือกคอลัมน์และเดาหัวตารางใหม่ */
-function readInput({ fresh = false } = {}) {
+let inputTimer = null;
+
+/** fresh = ข้อมูลชุดใหม่ → เลือกคอลัมน์และเดาหัวตารางใหม่ */
+function readInput({ fresh = false, layout } = {}) {
+  clearTimeout(inputTimer);
+  inputTimer = null;
   state.table = parseTable(el.paste.value);
   const width = state.table[0]?.length ?? 0;
   if (fresh || state.col >= width) {
-    state.col = guessColumn(state.table);
-    state.hasHeader = hasHeaderRow(state.table, state.col);
+    state.col = layout?.column ?? guessColumn(state.table);
+    state.hasHeader = layout?.hasHeader ?? hasHeaderRow(state.table, state.col);
   }
   validate();
   renderOptions();
@@ -103,18 +129,55 @@ function readInput({ fresh = false } = {}) {
   renderGutter();
 }
 
+let headerSelection = null;
+
+function updatePasteHeaderPreview() {
+  const { scrollTop, scrollLeft } = el.paste;
+  const pinned = headerSelection && scrollTop > el.gutter.querySelector('.g--header').offsetTop;
+  const editingHeader = headerSelection && el.paste.matches(':focus') &&
+    el.paste.selectionStart <= headerSelection.end && el.paste.selectionEnd >= headerSelection.start;
+  el.pasteHeaderPreview.hidden = !headerSelection || (editingHeader && !pinned);
+  el.pasteGutterHeader.hidden = !pinned;
+  if (!el.pasteHeaderPreview.hidden) {
+    el.pasteHeaderPreview.style.width = `${el.paste.clientWidth}px`;
+    el.pasteBox.style.setProperty('--editor-scroll-top', `${scrollTop}px`);
+    el.pasteHeaderText.style.transform = `translateX(${-scrollLeft}px)`;
+  }
+}
+
 // เลขแถวข้างกล่องวางข้อมูล: ตรงกับเลข "แถว" ในตาราง และมีสีตามสถานะของแถวนั้น
 function renderGutter() {
+  el.pasteBox.classList.toggle('has-data', Boolean(el.paste.value));
+  const rawLines = el.paste.value.split('\n');
+  const headerIdx = state.hasHeader ? rawLines.findIndex((line) => line.replace(/[\t\r ]/g, '') !== '') : -1;
+  el.pasteBox.classList.toggle('header-on-first-line', headerIdx === 0);
+  el.paste.classList.toggle('has-header', headerIdx >= 0);
+  const onlyHeader = headerIdx === 0 && rawLines.length === 1;
+  el.paste.classList.toggle('header-only', onlyHeader);
+  headerSelection = null;
+  if (headerIdx >= 0) {
+    el.pasteBox.style.setProperty('--header-line-index', headerIdx);
+    if (!onlyHeader) {
+      const header = rawLines[headerIdx];
+      const start = rawLines.slice(0, headerIdx).reduce((offset, line) => offset + line.length + 1, 0);
+      headerSelection = { start, end: start + header.length };
+      el.pasteHeaderText.textContent = header;
+    }
+  }
+  if (!headerSelection) el.pasteHeaderText.textContent = '';
+
   const labels = lineLabels(el.paste.value, state.hasHeader);
   el.gutter.innerHTML = labels
-    .map((label) => {
-      if (!label) return '<span> </span>';
+    .map((label, i) => {
+      if (i === headerIdx) return '<span class="g--header">หัว</span>';
+      if (!label) return '<span></span>';
       const status = state.results[Number(label) - 1]?.status;
       const cls = status && status !== STATUS.VALID ? ` class="g--${status}"` : '';
       return `<span${cls}>${label}</span>`;
     })
-    .join('\n');
+    .join('');
   el.gutter.scrollTop = el.paste.scrollTop;
+  updatePasteHeaderPreview();
 }
 
 function dataRows() {
@@ -131,11 +194,12 @@ function columnName(c) {
 
 function validate() {
   state.results = validateValues(dataRows().map((r) => r[state.col]));
-  state.shown = PAGE_SIZE;
+  state.resultPage = 0;
   // ข้อมูลเปลี่ยน → รหัสชุดเดิมใช้ไม่ได้แล้ว
-  if (state.job) state.job.cancelled = true;
-  state.job = null;
+  cancelGeneration();
   state.codes = null;
+  state.imageCache = null;
+  el.generationError.hidden = true;
 }
 
 // ---------- ตั้งค่าและสร้างรหัส ----------
@@ -154,7 +218,7 @@ function settings() {
 }
 
 function targets() {
-  return selectTargets(state.results, { skipProblems: settings().skipProblems });
+  return selectTargets(state.results, settings());
 }
 
 function renderGenerate() {
@@ -178,18 +242,24 @@ function renderGenerate() {
 
   const n = targets().length;
   const busy = Boolean(state.job);
-  const ready = Boolean(state.codes) && !busy;
+  const ready = Boolean(state.codes);
+  el.topbarAction.hidden = state.table.length === 0;
   el.generate.hidden = ready;
   el.download.hidden = !ready;
-  el.generate.disabled = busy || n === 0;
-  el.download.disabled = state.exporting;
-  el.cancel.hidden = !busy;
-  el.progress.hidden = !busy;
+  el.generate.disabled = busy || el.importBtn.disabled || n === 0;
+  el.download.disabled = busy || state.exporting;
+  el.generate.setAttribute('aria-busy', String(busy));
+  el.download.setAttribute('aria-busy', String(busy));
+  const typeLabel = { both: 'QR + Barcode', qr: 'QR', barcode: 'Barcode' }[s.type];
+  $('settings-badge').textContent = `${typeLabel} · ${s.preset.label}`;
   if (busy) return;
 
   el.generate.textContent = `สร้างรหัส ${fmt(n)} รายการ`;
-  if (ready && !state.exporting) el.downloadText.textContent = `ดาวน์โหลด Excel (${fmt(exportCount())} แถว)`;
+  const downloadRows = ready ? exportCount() : s.skipProblems ? n : state.results.length;
+  if (!state.exporting) el.downloadText.textContent = `ดาวน์โหลด Excel (${fmt(downloadRows)} แถว)`;
   if (!state.table.length) el.note.textContent = 'วางข้อมูลก่อน แล้วปุ่มนี้จะใช้ได้';
+  else if (n === 0 && s.type === 'barcode' && state.results.some(r => r.status === STATUS.VALID && !r.barcode.ok))
+    el.note.textContent = 'ข้อมูลชุดนี้สร้างได้เฉพาะ QR เลือก QR หรือ QR + Barcode เพื่อสร้างรหัส';
   else if (n === 0) el.note.textContent = 'ยังไม่มีข้อมูลที่สร้างรหัสได้ แก้รายการที่ต้องแก้ไขก่อน';
   else if (state.codes && !state.exporting) el.note.textContent = `สร้างแล้ว ${fmt(state.codes.size)} รายการ แตะที่รหัสในตารางเพื่อดูขนาดจริง`;
   else if (!state.codes) el.note.textContent = '';
@@ -204,27 +274,29 @@ function exportCount() {
 }
 
 async function download() {
-  if (!state.codes || state.exporting) return;
+  if (!state.codes || state.job || state.exporting) return;
+  const s = state.codesFor;
+  const extraCols = extraColumns();
+  const exportData = {
+    results: state.results,
+    source: dataRows(),
+    extraCols,
+    codes: state.codes,
+    skipProblems: s.skipProblems,
+    includeExtra: el.includeExtra.checked,
+  };
+  const extraHeaders = extraCols.map((c) => columnName(c) || `คอลัมน์ ${colLetter(c)}`);
+  const valueHeader = columnName(state.col);
   state.exporting = true;
   renderGenerate();
   el.downloadText.textContent = 'กำลังสร้างไฟล์ Excel…';
   el.note.textContent = 'ถ้าข้อมูลหลักพันแถว อาจใช้เวลาสักครู่';
   await new Promise((r) => setTimeout(r, 30)); // ให้ข้อความขึ้นก่อนเริ่มงานหนัก
   try {
-    const s = state.codesFor;
-    const extraCols = extraColumns();
-    const rows = exportRows({
-      results: state.results,
-      source: dataRows(),
-      extraCols,
-      codes: state.codes,
-      skipProblems: s.skipProblems,
-      includeExtra: el.includeExtra.checked,
-    });
-    const extraHeaders = extraCols.map((c) => columnName(c) || `คอลัมน์ ${colLetter(c)}`);
+    const rows = exportRows(exportData);
     const wb = await buildWorkbook(
       rows,
-      { extraHeaders, valueHeader: columnName(state.col), hasQr: s.type !== 'barcode', hasBarcode: s.type !== 'qr' },
+      { extraHeaders, valueHeader, hasQr: s.type !== 'barcode', hasBarcode: s.type !== 'qr' },
       (done, total) => (el.downloadText.textContent = `กำลังสร้างไฟล์ Excel… ${Math.round((done / total) * 80)}%`),
     );
     el.downloadText.textContent = 'กำลังบีบอัดไฟล์… 90%';
@@ -242,49 +314,126 @@ async function download() {
   }
 }
 
-async function generate() {
-  if (state.job) state.job.cancelled = true; // เริ่มใหม่ = ยกเลิกรอบเดิม
+function updateGenerationProgress(done, total, chunk, chunks) {
+  const fraction = done / total;
+  const percent = Math.floor(fraction * 100);
+  const count = `${fmt(done)} จาก ${fmt(total)} รายการ`;
+  const batch = chunks > 1 ? `ชุดที่ ${fmt(chunk)} จาก ${fmt(chunks)}` : '';
+  el.progressText.textContent = `${percent}%`;
+  el.progressCount.textContent = count;
+  el.generationBatch.textContent = batch;
+  el.generationBatch.hidden = !batch;
+  el.progressBar.setAttribute('aria-valuenow', String(percent));
+  el.progressBar.setAttribute('aria-valuetext', batch ? `${count} · ${batch}` : count);
+  el.progressFill.style.transform = `scaleX(${fraction})`;
+}
+
+function cancelGeneration() {
+  const job = state.job;
+  if (!job || job.cancelled) return;
+  job.cancelled = true;
+  job.releaseFontWait();
+  el.cancel.setAttribute('aria-disabled', 'true');
+  el.generationMessage.textContent = 'กำลังยกเลิก…';
+}
+
+async function generate(trigger = document.activeElement) {
+  if (state.job || state.exporting || el.importBtn.disabled) return;
+  if (inputTimer !== null) readInput({ fresh: state.table.length === 0 });
   const s = settings();
   const list = targets();
-  if (!list.length) return;
-  const job = { cancelled: false };
-  state.job = job;
-  renderGenerate(); // รหัสชุดเดิม (ถ้ามี) ยังแสดงในตารางจนกว่าชุดใหม่จะเสร็จ
-  el.generate.textContent = `กำลังสร้าง… 0 / ${fmt(list.length)}`;
-  const chunks = Math.ceil(list.length / CHUNK_SIZE);
-  el.progressFill.style.transform = 'scaleX(0)';
-  el.note.textContent = '';
-
-  // ให้ฟอนต์ใต้ Barcode โหลดเสร็จก่อนวาดลง canvas
-  await document.fonts.load(`500 ${s.preset.fontSize}px "Chakra Petch"`).catch(() => {});
-
-  el.note.textContent = chunks > 1 ? `แบ่งสร้างเป็น ${fmt(chunks)} ก้อน ก้อนละ ${fmt(CHUNK_SIZE)} แถว ดาวน์โหลดได้ไฟล์เดียวครบทุกแถว` : '';
-  const codes = await generateAll(list, s, (done, total, chunk, chunkCount) => {
-    const part = chunkCount > 1 ? ` (ก้อน ${fmt(chunk)}/${fmt(chunkCount)})` : '';
-    el.generate.textContent = `กำลังสร้าง… ${fmt(done)} / ${fmt(total)}${part}`;
-    el.progressFill.style.transform = `scaleX(${done / total})`;
-  }, job, { chunkSize: CHUNK_SIZE });
-
-  if (state.job !== job) return; // ถูกยกเลิกหรือข้อมูลเปลี่ยนระหว่างทาง
-  state.job = null;
-  if (job.cancelled) {
-    renderGenerate();
-    el.note.textContent = state.codes
-      ? 'ยกเลิกแล้ว รหัสในตารางยังเป็นชุดก่อนหน้า'
-      : 'ยกเลิกแล้ว ยังไม่ได้สร้างรหัส';
+  if (!list.length) {
+    state.codes = null;
+    state.codesFor = null;
+    render();
     return;
   }
-  state.codes = codes;
-  state.codesFor = s;
-  render();
+
+  const previous = state.imageCache;
+  const sameSize = previous?.size === s.size;
+  const sameBarcodeText = sameSize && previous.showText === s.showText &&
+    (!s.showText || previous.mask === s.mask);
+  const qr = sameSize ? previous.qr : new Map();
+  const barcode = sameBarcodeText ? previous.barcode : new Map();
+  const codes = new Map();
+  const pending = [];
+  const wantQr = s.type !== 'barcode';
+  for (const t of list) {
+    const entry = {};
+    const wantBarcode = s.type !== 'qr' && t.barcodeOk;
+    if (wantQr && qr.has(t.value)) entry.qr = qr.get(t.value);
+    if (wantBarcode && barcode.has(t.value)) entry.barcode = barcode.get(t.value);
+    codes.set(t.index, entry);
+    if ((wantQr && !entry.qr) || (wantBarcode && !entry.barcode)) pending.push(t);
+  }
+
+  el.generationError.hidden = true;
+  if (!pending.length) {
+    state.codes = codes;
+    state.codesFor = s;
+    render();
+    if (trigger === el.generate) el.download.focus({ preventScroll: true });
+    return;
+  }
+
+  const job = { cancelled: false };
+  const cancelled = new Promise((resolve) => { job.releaseFontWait = resolve; });
+  state.job = job;
+  el.generationMessage.textContent = 'รอให้สร้างรหัสเสร็จ หรือกดยกเลิก';
+  el.cancel.removeAttribute('aria-disabled');
+  updateGenerationProgress(0, pending.length, 1, Math.ceil(pending.length / GENERATION_CHUNK_SIZE));
+  el.note.textContent = '';
+
+  let failed = false;
+  try {
+    el.generationDialog.showModal();
+    renderGenerate();
+    // ให้โมดัลขึ้นก่อนเริ่มงาน และให้ฟอนต์พร้อมก่อนวาด Barcode
+    const painted = new Promise((resolve) => setTimeout(resolve, 24));
+    const needsBarcode = s.type !== 'qr' && pending.some((t) => t.barcodeOk && !codes.get(t.index).barcode);
+    const fontReady = needsBarcode
+      ? document.fonts.load(`500 ${s.preset.fontSize}px "Chakra Petch"`).catch(() => {})
+      : Promise.resolve();
+    await Promise.race([cancelled, Promise.all([painted, fontReady])]);
+    if (!job.cancelled) {
+      await generateAll(pending, s, updateGenerationProgress, job, { chunkSize: GENERATION_CHUNK_SIZE, out: codes });
+    }
+  } catch {
+    failed = true;
+  } finally {
+    state.job = null;
+    el.generationDialog.close();
+  }
+
+  if (!failed && !job.cancelled) {
+    for (const t of pending) {
+      const entry = codes.get(t.index);
+      if (entry.qr) qr.set(t.value, entry.qr);
+      if (entry.barcode) barcode.set(t.value, entry.barcode);
+    }
+    state.imageCache = { size: s.size, showText: s.showText, mask: s.mask, qr, barcode };
+    state.codes = codes;
+    state.codesFor = s;
+    render();
+  } else {
+    renderGenerate();
+    if (failed && !job.cancelled) {
+      el.generationError.hidden = false;
+      el.generationError.textContent = 'สร้างรหัสไม่สำเร็จ ลองกดสร้างรหัสอีกครั้ง';
+    }
+  }
+  const nextFocus = trigger === el.generate && state.codes ? el.download : trigger;
+  nextFocus?.focus({ preventScroll: true });
 }
 
 // ---------- แสดงผล ----------
 
 function renderOptions() {
   const width = state.table[0]?.length ?? 0;
+  el.wrapHasHeader.hidden = width === 0;
   el.options.hidden = width === 0;
-  el.fieldColumn.hidden = width < 2;
+  el.fieldColumn.hidden = width === 0;
+  el.column.disabled = width < 2;
   el.hasHeader.checked = state.hasHeader;
 
   const head = state.table[0] || [];
@@ -307,23 +456,34 @@ function valueHtml(r) {
 
 function codesHtml(index) {
   const c = state.codes.get(index);
-  if (!c) return '<td class="ledger__codes"><span class="codes-none">ไม่ได้สร้าง</span></td>';
-  return `<td class="ledger__codes"><button type="button" class="codes" data-index="${index}" aria-label="ดูรหัสของแถว ${index + 1} ขนาดจริง">
-    ${c.qr ? `<img class="codes__qr" data-kind="qr" alt="" loading="lazy" />` : ''}
-    ${c.barcode ? `<img class="codes__bc" data-kind="barcode" alt="" loading="lazy" />` : ''}
+  if (!c) return '<td class="ledger__codes" role="cell"><span class="codes-none">ไม่ได้สร้าง</span></td>';
+  const bcW = c.barcode && c.barcode.h ? Math.max(88, Math.min(170, Math.round((c.barcode.w * 38) / c.barcode.h))) : 120;
+  return `<td class="ledger__codes" role="cell"><button type="button" class="codes" data-index="${index}" aria-label="ดูรหัสของแถว ${index + 1} ขนาดจริง">
+    ${c.qr ? `<span class="codes__preview"><img class="codes__qr" data-kind="qr" width="48" height="48" alt="" /><span>QR</span></span>` : ''}
+    ${c.barcode ? `<span class="codes__preview"><span class="codes__barcode" style="--bc-w:${bcW}px">${c.barcode.svg}</span><span>Barcode</span></span>` : ''}
   </button></td>`;
 }
 
 function rowHtml(r, index, source, extraCols, wantBarcode) {
   const d = describeStatus(r);
-  const extra = extraCols.map((c) => escapeHtml(source[c])).filter(Boolean).join(' ');
+  const extraTds = extraCols
+    .map((c) => {
+      const text = escapeHtml(source[c] ?? '');
+      const label = escapeHtml(columnName(c) || `คอลัมน์ ${colLetter(c)}`);
+      return `<td class="ledger__extra-cell" role="cell" title="${text}">
+        <span class="ledger__cell-label" aria-hidden="true">${label}</span><span class="ledger__cell-value">${text}</span>
+      </td>`;
+    })
+    .join('');
   const ok = r.status === STATUS.VALID;
   const qrOnly = wantBarcode && r.status !== STATUS.EMPTY && r.status !== STATUS.SCIENTIFIC && r.status !== STATUS.TOOLONG ? barcodeNote(r.barcode) : '';
-  return `<tr class="row row--${r.status}${ok ? '' : ' row--problem'}">
-    <td class="ledger__no">${index + 1}</td>
-    <td class="ledger__serial">${valueHtml(r)}${extra ? `<span class="ledger__extra">${extra}</span>` : ''}</td>
+  const compactStatus = ok && !d.detail && !qrOnly;
+  return `<tr class="row row--${r.status}${ok ? '' : ' row--problem'}" role="row">
+    <td class="ledger__no" role="cell">${index + 1}</td>
+    <td class="ledger__serial" role="cell">${valueHtml(r)}</td>
+    ${extraTds}
     ${state.codes ? codesHtml(index) : ''}
-    <td class="ledger__stub">
+    <td class="ledger__stub${compactStatus ? ' ledger__stub--compact' : ''}" role="cell">
       <span class="stub">
         <span class="mark mark--${r.status}">${ICONS[r.status]}</span>
         <span class="stub__text"><b>${escapeHtml(d.label)}</b>${d.detail ? `<small>${escapeHtml(d.detail)}</small>` : ''}${
@@ -337,9 +497,9 @@ function rowHtml(r, index, source, extraCols, wantBarcode) {
 function renderAlerts(counts) {
   const parts = [];
   const total = totalDataRows();
-  if (total > BIG_ROWS) {
-    parts.push(alertHtml('info', `ข้อมูล ${fmt(total)} แถว จะแบ่งสร้างเป็นก้อนละ ${fmt(CHUNK_SIZE)} แถว`,
-      'ใช้เวลานานขึ้น (ประมาณ 10–20 วินาทีต่อ 2,000 แถว มือถืออาจนานกว่า) และไฟล์ Excel จะใหญ่ขึ้น (ราว 5 MB ต่อ 1,000 แถว) ระหว่างนี้อย่าปิดหน้าเว็บ เมื่อเสร็จจะดาวน์โหลดได้เป็นไฟล์เดียวครบทุกแถว'));
+  if (total > LARGE_BATCH_ROWS) {
+    parts.push(alertHtml('info', `ข้อมูล ${fmt(total)} แถว`,
+      `ระบบตรวจครบทุกแถวและสร้างรหัสเป็นชุดละ ${fmt(GENERATION_CHUNK_SIZE)} รายการ การสร้างรหัสและเตรียมไฟล์ Excel อาจใช้เวลานานขึ้น`));
   }
   if (counts[STATUS.SCIENTIFIC]) {
     parts.push(alertHtml('checksum', `Excel แปลงตัวเลข ${fmt(counts[STATUS.SCIENTIFIC])} แถวเป็นรูปแบบ 1.23457E+12`,
@@ -352,16 +512,87 @@ function alertHtml(kind, title, body) {
   return `<div class="alert" role="status"><span class="mark mark--${kind}">${ICONS[kind]}</span><div><b>${escapeHtml(title)}</b><p>${escapeHtml(body)}</p></div></div>`;
 }
 
+function animatePasteIntoWorkspace(start) {
+  const end = el.pasteBox.getBoundingClientRect();
+  if (!end.width || !end.height) return;
+
+  // Move the live editor across panes so typing and focus continue during the transition.
+  el.workbench.classList.add('is-entering-workspace');
+  const animation = el.pasteBox.animate([
+    {
+      transform: `translate(${start.left - end.left}px, ${start.top - end.top}px) scale(${start.width / end.width}, ${start.height / end.height})`,
+    },
+    { transform: 'none' },
+  ], {
+    duration: 420,
+    easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+  });
+  const settle = () => el.workbench.classList.remove('is-entering-workspace');
+  animation.finished.then(settle, settle);
+}
+
+let resultExit = null;
+
+function showResults(hasData) {
+  if (hasData) {
+    resultExit?.cancel();
+    resultExit = null;
+    el.empty.hidden = true;
+    el.result.hidden = false;
+    el.result.inert = false;
+    return;
+  }
+
+  if (el.result.hidden || resultExit) return;
+
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const { opacity, transform } = getComputedStyle(el.result);
+  el.result.inert = true;
+  const exit = el.result.animate([
+    { opacity, transform },
+    { opacity: 0, transform: reducedMotion ? 'none' : 'translateY(12px)' },
+  ], {
+    duration: reducedMotion ? 120 : 220,
+    easing: 'ease-out',
+    fill: 'forwards',
+  });
+  resultExit = exit;
+  exit.onfinish = () => {
+    if (resultExit !== exit) return;
+    el.result.hidden = true;
+    el.empty.hidden = false;
+    resultExit = null;
+    exit.cancel();
+  };
+}
+
 function render() {
   const has = state.table.length > 0;
+  const start = has && el.workbench.classList.contains('is-intro') &&
+    !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ? el.pasteBox.getBoundingClientRect()
+    : null;
+  if (has) state.hasUsedWorkspace = true;
+  const showIntro = !state.hasUsedWorkspace;
+  el.workbench.classList.toggle('is-intro', showIntro);
+  const importContainer = showIntro ? el.emptyImport : el.pasteTools;
+  if (el.importBtn.parentElement !== importContainer) importContainer.prepend(el.importBtn);
   el.paste.classList.toggle('has-data', has);
-  el.empty.hidden = has;
-  el.result.hidden = !has;
+  showResults(has);
+  el.resultActions.hidden = !has;
+  $('btn-trim').hidden = !has;
   el.clear.hidden = !has && state.undoText === null;
   if (state.undoText !== null && !has) {
-    el.clear.innerHTML = 'เลิกทำการล้าง';
+    el.clear.innerHTML = `<span class="icon">${ICONS.undo}</span>`;
+    el.clear.setAttribute('aria-label', 'เลิกทำการล้าง');
+    el.clear.dataset.tooltip = 'เลิกทำการล้าง';
+    el.clear.classList.add('btn--icon-only', 'is-undo');
   } else {
-    el.clear.innerHTML = `<span class="icon">${ICONS.trash}</span>ล้างข้อมูล`;
+    el.clear.innerHTML = `<span class="icon">${ICONS.trash}</span>`;
+    el.clear.setAttribute('aria-label', 'ล้างข้อมูล');
+    el.clear.dataset.tooltip = 'ล้างข้อมูล';
+    el.clear.classList.add('btn--icon-only');
+    el.clear.classList.remove('is-undo');
   }
 
   const total = totalDataRows();
@@ -371,8 +602,12 @@ function render() {
   el.count.textContent = has
     ? `${fmt(total)} แถว${state.hasHeader ? ' (ไม่นับหัวตาราง)' : ''}${from}`
     : 'ยังไม่มีข้อมูล';
+  el.count.title = el.count.textContent;
   renderGenerate();
-  if (!has) return;
+  if (!has) {
+    state.resultPage = 0;
+    return;
+  }
   el.thCodes.hidden = !state.codes;
 
   const counts = {};
@@ -399,62 +634,65 @@ function render() {
     .filter((s) => counts[s])
     .map((s) => `<span class="tally tally--${s}"><span class="mark mark--${s}">${ICONS[s]}</span>${names[s]} ${fmt(counts[s])}</span>`);
   if (qrOnly) tallies.push(`<span class="tally"><span class="mark mark--info">${ICONS.info}</span>ได้เฉพาะ QR ${fmt(qrOnly)}</span>`);
-  if (!problem && valid) tallies.unshift(`<span class="tally tally--valid"><span class="mark mark--valid">${ICONS.valid}</span>ทุกแถวพร้อมสร้าง</span>`);
+  if (!problem && valid && !(settings().type === 'barcode' && qrOnly)) tallies.unshift(`<span class="tally tally--valid"><span class="mark mark--valid">${ICONS.valid}</span>ทุกแถวพร้อมสร้าง</span>`);
   el.breakdown.innerHTML = tallies.join('');
 
   renderAlerts(counts);
 
   const extraCols = extraColumns();
-  const valueName = columnName(state.col) || 'ข้อมูล';
-  const extraName = extraCols.map(columnName).filter(Boolean).join(' / ');
-  el.thSerial.textContent = extraName ? `${valueName} และ ${extraName}` : valueName;
-
-  renderRows();
-}
-
-/** เลขแถวที่ผ่านตัวกรองปัจจุบัน */
-function filteredIndexes() {
-  const out = [];
-  state.results.forEach((r, i) => {
-    if (state.filter === 'all' || (state.filter === 'valid') === (r.status === STATUS.VALID)) out.push(i);
-  });
-  return out;
-}
-
-/** วาดตารางเฉพาะ state.shown แถวแรกที่ผ่านตัวกรอง (append = ต่อท้ายแถวที่วาดไว้แล้ว) */
-function renderRows({ append = false } = {}) {
-  const idx = filteredIndexes();
-  const from = append ? el.rows.rows.length : 0;
-  const slice = idx.slice(from, state.shown);
-  const extraCols = extraColumns();
-  const wantBarcode = settings().type !== 'qr';
-  const source = dataRows();
-  const html = slice.map((i) => rowHtml(state.results[i], i, source[i], extraCols, wantBarcode)).join('');
-  if (append) el.rows.insertAdjacentHTML('beforeend', html);
-  else el.rows.innerHTML = html;
-  // ใส่ภาพทีหลังผ่าน DOM: เร็วกว่าให้ browser parse data URL หลาย MB ใน HTML
-  if (state.codes) {
-    el.rows.querySelectorAll('.codes:not([data-ready])').forEach((btn) => {
-      const c = state.codes.get(Number(btn.dataset.index));
-      btn.querySelectorAll('img').forEach((img) => (img.src = c[img.dataset.kind].url));
-      btn.dataset.ready = '';
-    });
+  el.thSerial.textContent = columnName(state.col) || 'ข้อมูล';
+  const headRow = el.thSerial.parentElement;
+  headRow.querySelectorAll('.ledger__extra-th').forEach((th) => th.remove());
+  for (const c of extraCols) {
+    const th = document.createElement('th');
+    th.scope = 'col';
+    th.className = 'ledger__extra-th';
+    th.textContent = columnName(c) || `คอลัมน์ ${colLetter(c)}`;
+    headRow.insertBefore(th, el.thCodes);
   }
 
-  el.rows.dataset.filter = state.filter;
+  renderResultRows(extraCols, wantBarcode);
+  updateEditorStatus();
+  if (start?.width && start.height) animatePasteIntoWorkspace(start);
+}
+
+function renderResultRows(extraCols = extraColumns(), wantBarcode = settings().type !== 'qr') {
+  const matching = [];
+  state.results.forEach((result, index) => {
+    if (state.filter === 'all' || (state.filter === 'valid') === (result.status === STATUS.VALID)) {
+      matching.push(index);
+    }
+  });
+  const pageSize = mobileResults.matches ? MOBILE_RESULT_PAGE_SIZE : DESKTOP_RESULT_PAGE_SIZE;
+  const pageCount = Math.max(1, Math.ceil(matching.length / pageSize));
+  state.resultPage = Math.max(0, Math.min(state.resultPage, pageCount - 1));
+  const start = state.resultPage * pageSize;
+  const shown = matching.slice(start, start + pageSize);
+  el.ledgerPagination.hidden = pageCount === 1;
+  el.ledgerPrev.disabled = state.resultPage === 0;
+  el.ledgerNext.disabled = state.resultPage === pageCount - 1;
+  if (!el.ledgerPagination.hidden) {
+    el.ledgerRange.textContent = `${fmt(start + 1)}–${fmt(start + shown.length)} จาก ${fmt(matching.length)}`;
+  }
+
+  const source = dataRows();
+  el.rows.innerHTML = shown.map((i) => rowHtml(state.results[i], i, source[i], extraCols, wantBarcode)).join('');
+  // ใส่ภาพทีหลังผ่าน DOM: เร็วกว่าให้ browser parse data URL หลาย MB ใน HTML
+  if (state.codes) {
+    el.rows.querySelectorAll('.codes').forEach((btn) => {
+      const c = state.codes.get(Number(btn.dataset.index));
+      btn.querySelectorAll('img').forEach((img) => (img.src = c[img.dataset.kind].url));
+    });
+  }
   el.filters.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.filter === state.filter)));
-  el.filterEmpty.hidden = idx.length > 0;
+  el.filterEmpty.hidden = matching.length > 0;
   el.filterEmpty.textContent = state.filter === 'problem' ? 'ไม่มีรายการที่ต้องแก้ไข' : 'ยังไม่มีรายการที่พร้อมสร้าง';
-  const rest = idx.length - Math.min(state.shown, idx.length);
-  el.more.hidden = rest <= 0;
-  el.more.textContent = `แสดงอีก ${fmt(Math.min(PAGE_SIZE, rest))} แถว (แสดงอยู่ ${fmt(idx.length - rest)} จาก ${fmt(idx.length)})`;
 }
 
 // ---------- เหตุการณ์ ----------
 
-let timer;
 el.paste.addEventListener('input', (e) => {
-  clearTimeout(timer);
+  clearTimeout(inputTimer);
   state.undoText = null;
   state.importedFrom = null; // แก้ข้อความเองแล้ว ไม่ได้ตรงกับไฟล์อีกต่อไป
   el.importError.hidden = true;
@@ -462,12 +700,24 @@ el.paste.addEventListener('input', (e) => {
   const fresh = e.inputType === 'insertFromPaste' || state.table.length === 0;
   // วางข้อมูล = ตรวจทันที, พิมพ์แก้ = รอให้หยุดพิมพ์ก่อน
   if (e.inputType === 'insertFromPaste') readInput({ fresh });
-  else timer = setTimeout(() => readInput({ fresh }), 250);
+  else inputTimer = setTimeout(() => readInput({ fresh }), 250);
+});
+
+document.addEventListener('paste', (e) => {
+  if (e.defaultPrevented || !el.workbench.classList.contains('is-intro') || app.inert || findModal.open) return;
+  if (e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable]')) return;
+
+  const text = e.clipboardData?.getData('text/plain');
+  if (!text) return;
+
+  e.preventDefault();
+  el.paste.focus({ preventScroll: true });
+  el.paste.setRangeText(text, el.paste.selectionStart, el.paste.selectionEnd, 'end');
+  el.paste.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertFromPaste' }));
 });
 
 el.column.addEventListener('change', () => {
   state.col = Number(el.column.value);
-  state.hasHeader = hasHeaderRow(state.table, state.col) || state.hasHeader;
   validate();
   renderOptions();
   render();
@@ -484,73 +734,157 @@ el.hasHeader.addEventListener('change', () => {
 
 el.paste.addEventListener('scroll', () => {
   el.gutter.scrollTop = el.paste.scrollTop;
+  updatePasteHeaderPreview();
 });
+
+el.paste.addEventListener('selectionchange', updatePasteHeaderPreview);
+el.paste.addEventListener('focus', updatePasteHeaderPreview);
+el.paste.addEventListener('blur', updatePasteHeaderPreview);
+new ResizeObserver(updatePasteHeaderPreview).observe(el.paste);
 
 el.filters.forEach((b) =>
   b.addEventListener('click', () => {
     state.filter = b.dataset.filter;
-    state.shown = PAGE_SIZE;
-    renderRows();
+    state.resultPage = 0;
+    renderResultRows();
   }),
 );
 
-// ข้อมูลจำลอง: มีเฉพาะตอน npm run dev (ตอน build ปุ่มถูกลบออกจาก HTML และโค้ดนี้ถูกตัดทิ้ง)
-if (import.meta.env.DEV) {
-  import('./sample.js').then(({ sampleText }) => {
-    const loadSample = () => {
-      el.paste.value = sampleText();
-      state.undoText = null;
-      state.filter = 'all';
-      readInput({ fresh: true });
-    };
-    document.getElementById('btn-sample')?.addEventListener('click', loadSample);
-    document.getElementById('btn-sample-empty')?.addEventListener('click', loadSample);
+function changeResultPage(offset) {
+  state.resultPage += offset;
+  renderResultRows();
+  el.ledger.scrollTop = 0;
+  el.ledger.focus({ preventScroll: true });
+  el.ledger.scrollIntoView({ block: 'start' });
+}
+
+el.ledgerPrev.addEventListener('click', () => changeResultPage(-1));
+el.ledgerNext.addEventListener('click', () => changeResultPage(1));
+mobileResults.addEventListener('change', () => {
+  if (!state.table.length) return;
+  const previousSize = mobileResults.matches ? DESKTOP_RESULT_PAGE_SIZE : MOBILE_RESULT_PAGE_SIZE;
+  const nextSize = mobileResults.matches ? MOBILE_RESULT_PAGE_SIZE : DESKTOP_RESULT_PAGE_SIZE;
+  state.resultPage = Math.floor(state.resultPage * previousSize / nextSize);
+  renderResultRows();
+});
+
+const pageJumps = $('page-jumps');
+const jumpUp = $('jump-up');
+const jumpDown = $('jump-down');
+
+function updatePageJumps() {
+  const page = document.scrollingElement;
+  const contentEnd = el.workbench.getBoundingClientRect().bottom + page.scrollTop;
+  pageJumps.hidden = !stackedWorkspace.matches || !state.table.length || contentEnd <= page.clientHeight + 1;
+  if (pageJumps.hidden) return;
+
+  jumpUp.setAttribute('aria-disabled', String(page.scrollTop <= 1));
+  jumpDown.setAttribute('aria-disabled', String(page.scrollHeight - page.clientHeight - page.scrollTop <= 1));
+}
+
+for (const button of [jumpUp, jumpDown]) {
+  button.addEventListener('click', () => {
+    if (button.getAttribute('aria-disabled') === 'true') return;
+    window.scrollTo({
+      top: button === jumpUp ? 0 : document.scrollingElement.scrollHeight,
+      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+    });
   });
 }
+
+window.addEventListener('scroll', updatePageJumps, { passive: true });
+stackedWorkspace.addEventListener('change', updatePageJumps);
+new ResizeObserver(updatePageJumps).observe(el.workbench);
+
+const topbar = document.querySelector('.topbar');
+let lastTopbarScroll = 0;
+
+function updateTopbarOnScroll() {
+  const page = document.scrollingElement;
+  const position = Math.max(0, Math.min(page.scrollTop, page.scrollHeight - page.clientHeight));
+  if (!stackedWorkspace.matches || position <= topbar.offsetHeight) {
+    topbar.classList.remove('is-tucked');
+  } else if (Math.abs(position - lastTopbarScroll) >= 8) {
+    topbar.classList.toggle('is-tucked', position > lastTopbarScroll);
+  } else {
+    return;
+  }
+  lastTopbarScroll = position;
+}
+
+window.addEventListener('scroll', updateTopbarOnScroll, { passive: true });
+stackedWorkspace.addEventListener('change', updateTopbarOnScroll);
+new ResizeObserver(() => {
+  document.documentElement.style.setProperty('--topbar-height', `${topbar.offsetHeight}px`);
+}).observe(topbar);
 
 // ---------- นำเข้าไฟล์ (อ่านในเครื่อง ไม่ส่งไฟล์ไปที่ใด) ----------
 
 async function importFile(file) {
-  if (!file) return;
+  if (!file || state.job) return;
   el.importError.hidden = true;
   el.importBtn.disabled = true;
-  el.importText.textContent = 'กำลังอ่านไฟล์…';
+  el.importBtn.dataset.tooltip = 'กำลังอ่านไฟล์…';
+  el.importLabel.textContent = el.importBtn.dataset.tooltip;
+  renderGenerate();
   try {
-    const { rows, sheet } = await readImportFile(file);
+    const { rows, sheet, layout } = await readImportFile(file);
     el.paste.value = rowsToTsv(rows);
     state.importedFrom = { name: file.name, sheet };
     state.undoText = null;
     state.filter = 'all';
-    readInput({ fresh: true });
+    readInput({ fresh: true, layout });
   } catch (err) {
     el.importError.textContent = `นำเข้า ${file.name} ไม่สำเร็จ: ${err.message}`;
     el.importError.hidden = false;
   } finally {
     el.importBtn.disabled = false;
-    el.importText.textContent = 'นำเข้าไฟล์';
+    el.importBtn.dataset.tooltip = el.importBtn.getAttribute('aria-label');
+    el.importLabel.textContent = el.importBtn.dataset.tooltip;
     el.fileInput.value = ''; // ให้เลือกไฟล์เดิมซ้ำได้
+    renderGenerate();
   }
 }
 
 el.importBtn.addEventListener('click', () => el.fileInput.click());
 el.fileInput.addEventListener('change', () => importFile(el.fileInput.files[0]));
 
-// ลากไฟล์มาวางที่กล่องวางข้อมูล
-el.pasteBox.addEventListener('dragover', (e) => {
-  if (![...e.dataTransfer.types].includes('Files')) return;
-  e.preventDefault();
-  e.dataTransfer.dropEffect = 'copy';
-  el.pasteBox.classList.add('is-dragover');
+// แสดงตำแหน่งวางไฟล์ตั้งแต่ลากเข้าหน้าเว็บ
+let fileDragTarget = null;
+
+function clearFileDrag() {
+  fileDragTarget = null;
+  el.pasteBox.classList.remove('is-file-drag', 'is-dragover');
+}
+
+document.addEventListener('dragenter', (e) => {
+  if (!e.dataTransfer?.types.includes('Files') || el.importBtn.disabled || state.job) return;
+  fileDragTarget = e.target;
+  el.pasteBox.classList.add('is-file-drag');
 });
-el.pasteBox.addEventListener('dragleave', (e) => {
-  if (!el.pasteBox.contains(e.relatedTarget)) el.pasteBox.classList.remove('is-dragover');
-});
-el.pasteBox.addEventListener('drop', (e) => {
-  el.pasteBox.classList.remove('is-dragover');
-  const file = e.dataTransfer.files[0];
-  if (!file) return; // ลากข้อความมาวาง: ให้ browser จัดการตามปกติ
+
+document.addEventListener('dragover', (e) => {
+  if (!e.dataTransfer?.types.includes('Files')) return;
   e.preventDefault();
-  importFile(file);
+  const canImport = !el.importBtn.disabled && !state.job;
+  const canDrop = canImport && el.pasteBox.contains(e.target);
+  fileDragTarget = e.target;
+  e.dataTransfer.dropEffect = canDrop ? 'copy' : 'none';
+  el.pasteBox.classList.toggle('is-file-drag', canImport);
+  el.pasteBox.classList.toggle('is-dragover', canDrop);
+});
+
+document.addEventListener('dragleave', (e) => {
+  if (e.target === fileDragTarget && !e.relatedTarget) clearFileDrag();
+});
+document.addEventListener('dragend', clearFileDrag);
+
+document.addEventListener('drop', (e) => {
+  clearFileDrag();
+  const files = e.dataTransfer?.files;
+  if (!files?.length) return; // ลากข้อความมาวาง: ให้ browser จัดการตามปกติ
+  e.preventDefault();
+  if (!el.importBtn.disabled && el.pasteBox.contains(e.target)) importFile(files[0]);
 });
 
 el.clear.addEventListener('click', () => {
@@ -569,10 +903,10 @@ el.clear.addEventListener('click', () => {
   el.paste.focus();
 });
 
-// ตั้งค่าเปลี่ยน: ถ้าเคยสร้างแล้ว สร้างใหม่ให้อัตโนมัติ (ยังไม่สร้าง = อัปเดตตาราง เช่น ข้อความ "ได้เฉพาะ QR")
+// ตั้งค่าเปลี่ยน: ถ้าเคยสร้างแล้ว ใช้ภาพเดิมและสร้างเฉพาะส่วนที่ขาด
 document.querySelectorAll('input[name="type"], input[name="size"], #show-text, #mask, #skip').forEach((input) =>
   input.addEventListener('change', () => {
-    if (state.codes) generate();
+    if (state.imageCache || state.job) generate();
     else render();
   }),
 );
@@ -607,17 +941,17 @@ $('btn-copy-problems').addEventListener('click', async () => {
   copyTimer = setTimeout(() => (label.textContent = 'คัดลอกรายการที่ต้องแก้ไข'), 3000);
 });
 
-el.more.addEventListener('click', () => {
-  state.shown += PAGE_SIZE;
-  renderRows({ append: true });
+el.generate.addEventListener('click', () => generate(el.generate));
+el.download.addEventListener('click', download);
+el.includeExtra.addEventListener('change', () => {
+  saveSettings();
+  renderGenerate();
 });
 
-el.generate.addEventListener('click', generate);
-el.download.addEventListener('click', download);
-el.includeExtra.addEventListener('change', renderGenerate);
-
-el.cancel.addEventListener('click', () => {
-  if (state.job) state.job.cancelled = true;
+el.cancel.addEventListener('click', cancelGeneration);
+el.generationDialog.addEventListener('cancel', (e) => {
+  e.preventDefault();
+  cancelGeneration();
 });
 
 // ดูรหัสขนาดจริง
@@ -630,9 +964,10 @@ el.rows.addEventListener('click', (e) => {
   el.viewerTitle.textContent = `แถว ${index + 1}: ${r.value}`;
   el.viewerBody.innerHTML = [
     c.qr ? `<figure><img src="${c.qr.url}" width="${c.qr.w}" height="${c.qr.h}" alt="QR Code ของแถว ${index + 1}" /><figcaption>QR Code</figcaption></figure>` : '',
-    c.barcode ? `<figure><img src="${c.barcode.url}" width="${c.barcode.w}" height="${c.barcode.h}" alt="Barcode ของแถว ${index + 1}" /><figcaption>Barcode (Code 128)</figcaption></figure>` : '',
+    c.barcode ? `<figure>${c.barcode.svg}<figcaption>Barcode (Code 128)</figcaption></figure>` : '',
   ].join('');
   el.viewer.showModal();
+  el.viewerBody.scrollTop = 0;
 });
 
 $('viewer-close').addEventListener('click', () => el.viewer.close());
@@ -640,9 +975,445 @@ el.viewer.addEventListener('click', (e) => {
   if (e.target === el.viewer) el.viewer.close(); // คลิกพื้นหลังเพื่อปิด
 });
 
+// ---------- ตั้งค่า (Slide-over Drawer + จำค่าในเครื่อง) ----------
+const SETTINGS_KEY = 'qr-barcode-settings-v1';
+const DEFAULTS = { type: 'both', size: 'medium', showText: true, mask: false, skip: true, includeExtra: true };
+
+function saveSettings() {
+  try {
+    const s = settings();
+    localStorage.setItem(
+      SETTINGS_KEY,
+      JSON.stringify({
+        type: s.type,
+        size: s.size,
+        showText: s.showText,
+        mask: s.mask,
+        skip: s.skipProblems,
+        includeExtra: el.includeExtra.checked,
+      }),
+    );
+  } catch {
+    // sandboxed iframe อาจไม่ให้ใช้ localStorage
+  }
+}
+
+function applySettingsValues(v) {
+  const typeEl = document.querySelector(`input[name="type"][value="${v.type}"]`);
+  if (typeEl) typeEl.checked = true;
+  const sizeEl = document.querySelector(`input[name="size"][value="${v.size}"]`);
+  if (sizeEl) sizeEl.checked = true;
+  el.showText.checked = Boolean(v.showText);
+  el.mask.checked = Boolean(v.mask);
+  el.skip.checked = Boolean(v.skip);
+  el.includeExtra.checked = Boolean(v.includeExtra);
+}
+
+function loadSettings() {
+  try {
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    if (!raw) return;
+    applySettingsValues({ ...DEFAULTS, ...JSON.parse(raw) });
+  } catch {
+    // ข้ามถ้าอ่านไม่ได้
+  }
+}
+
+const settingsBtn = $('btn-settings');
+const settingsDrawer = $('settings-drawer');
+const settingsBackdrop = $('settings-backdrop');
+const app = settingsBtn.closest('.app');
+
+function openSettings() {
+  settingsBackdrop.hidden = false;
+  settingsDrawer.inert = false;
+  settingsDrawer.setAttribute('aria-hidden', 'false');
+  settingsBtn.setAttribute('aria-expanded', 'true');
+  $('settings-close').focus({ preventScroll: true });
+  app.inert = true;
+  requestAnimationFrame(() => {
+    if (settingsDrawer.inert) return;
+    settingsBackdrop.classList.add('is-open');
+    settingsDrawer.classList.add('is-open');
+  });
+}
+
+function closeSettings() {
+  settingsBackdrop.classList.remove('is-open');
+  settingsDrawer.classList.remove('is-open');
+  app.inert = false;
+  settingsDrawer.inert = true;
+  settingsDrawer.setAttribute('aria-hidden', 'true');
+  settingsBtn.setAttribute('aria-expanded', 'false');
+  setTimeout(() => {
+    if (!settingsDrawer.classList.contains('is-open')) settingsBackdrop.hidden = true;
+  }, 260);
+  settingsBtn.focus({ preventScroll: true });
+}
+
+settingsBtn.addEventListener('click', () => {
+  if (settingsDrawer.classList.contains('is-open')) closeSettings();
+  else openSettings();
+});
+$('settings-close').addEventListener('click', closeSettings);
+$('settings-done').addEventListener('click', closeSettings);
+settingsBackdrop.addEventListener('click', closeSettings);
+document.addEventListener('keydown', (e) => {
+  if (settingsDrawer.inert || el.generationDialog.open) return;
+  if (e.key === 'Escape') {
+    e.preventDefault();
+    closeSettings();
+  } else if (e.key === 'Tab') {
+    const first = $('settings-close');
+    const last = $('settings-done');
+    if (document.activeElement === (e.shiftKey ? first : last)) {
+      e.preventDefault();
+      (e.shiftKey ? last : first).focus();
+    }
+  }
+});
+
+$('btn-reset-settings').addEventListener('click', () => {
+  applySettingsValues(DEFAULTS);
+  saveSettings();
+  if (state.imageCache || state.job) generate();
+  else render();
+});
+
+document.querySelectorAll('input[name="type"], input[name="size"], #show-text, #mask, #skip').forEach((input) =>
+  input.addEventListener('change', saveSettings),
+);
+
+// ---------- Smart Text Editor (ขยายเต็มจอ / ค้นหา-แทนที่ / จัดระเบียบช่องว่าง) ----------
+const paneInput = $('pane-input');
+const btnExpand = $('btn-expand');
+const editorStatus = $('editor-status');
+const editorCursor = $('editor-cursor');
+const editorStats = $('editor-stats');
+const btnFind = $('btn-find');
+const findModal = $('find-modal');
+const findInput = $('find-input');
+const replaceInput = $('replace-input');
+const findCount = $('find-count');
+const findColOnly = $('find-col-only');
+const findColLabel = $('find-col-label');
+const findCase = $('find-case');
+const findWarning = $('find-warning');
+const findPreview = $('find-preview');
+const findPreviewList = $('find-preview-list');
+const findDone = $('find-done');
+const findDoneText = $('find-done-text');
+const btnFindNext = $('btn-find-next');
+const btnReplaceAll = $('btn-replace-all');
+const btnReplaceUndo = $('btn-replace-undo');
+
+function updateEditorCursor() {
+  const pos = el.paste.selectionStart || 0;
+  const before = el.paste.value.slice(0, pos).split('\n');
+  const line = before.length;
+  const col = before[before.length - 1].split('\t').length;
+  editorCursor.textContent = `บรรทัด ${fmt(line)}, คอลัมน์ ${fmt(col)}`;
+}
+
+function updateEditorStatus() {
+  const valid = state.results.filter((r) => r.status === STATUS.VALID).length;
+  const problem = state.results.length - valid;
+  editorStats.textContent = state.results.length
+    ? `ทั้งหมด ${fmt(state.results.length)} แถว · พร้อมสร้าง ${fmt(valid)}${problem ? ` · ต้องแก้ไข ${fmt(problem)}` : ''}`
+    : 'ยังไม่มีข้อมูล';
+}
+
+function setExpanded(expanded) {
+  paneInput.classList.toggle('is-expanded', expanded);
+  editorStatus.hidden = !expanded;
+  btnExpand.setAttribute('aria-pressed', String(expanded));
+  btnExpand.setAttribute('aria-label', expanded ? 'ย่อกลับ (Esc)' : 'ขยายเต็มจอ');
+  btnExpand.dataset.tooltip = expanded ? 'ย่อกลับ (Esc)' : 'ขยายเต็มจอ';
+  btnExpand.innerHTML = `<span class="icon">${expanded ? ICONS.collapse : ICONS.expand}</span>`;
+  if (expanded) {
+    updateEditorCursor();
+    updateEditorStatus();
+    el.paste.focus();
+  }
+}
+
+btnExpand.addEventListener('click', () => setExpanded(!paneInput.classList.contains('is-expanded')));
+
+el.paste.addEventListener('keyup', updateEditorCursor);
+el.paste.addEventListener('click', updateEditorCursor);
+el.paste.addEventListener('keydown', (e) => {
+  // กด Tab ในโหมดเต็มจอ = แทรกตัวคั่นคอลัมน์ (\t)
+  if (e.key === 'Tab' && !e.shiftKey && paneInput.classList.contains('is-expanded')) {
+    e.preventDefault();
+    const s = el.paste.selectionStart;
+    const end = el.paste.selectionEnd;
+    el.paste.value = `${el.paste.value.slice(0, s)}\t${el.paste.value.slice(end)}`;
+    el.paste.selectionStart = el.paste.selectionEnd = s + 1;
+    el.paste.dispatchEvent(new Event('input', { bubbles: true }));
+    updateEditorCursor();
+  }
+});
+
+// จัดระเบียบช่องว่างและลบบรรทัดว่าง
+$('btn-trim').addEventListener('click', () => {
+  const cleaned = el.paste.value
+    .split('\n')
+    .map((line) => line.split('\t').map((cell) => cell.trim()).join('\t'))
+    .filter((line) => line.replace(/\t/g, '') !== '')
+    .join('\n');
+  if (cleaned !== el.paste.value) {
+    el.paste.value = cleaned;
+    readInput();
+  }
+  el.paste.focus();
+});
+
+// ค้นหาและแทนที่ (Modal พร้อมตัวอย่างก่อนแก้, ดักข้อผิดพลาด และ Undo)
+let replaceUndoText = null;
+const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+function analyzeFind() {
+  const q = findInput.value;
+  const rep = replaceInput.value.replace(/[\t\r\n]+/g, '');
+  const colOnly = findColOnly.checked;
+  const caseSensitive = findCase.checked;
+  const rawLines = el.paste.value.split('\n');
+  const headerIdx = state.hasHeader ? rawLines.findIndex((line) => line.replace(/[\t\r ]/g, '') !== '') : -1;
+
+  if (!q) return { q, rep, totalMatches: 0, affectedRows: [], headerIdx, rawLines };
+
+  const re = new RegExp(escapeRegex(q), caseSensitive ? 'g' : 'gi');
+  let totalMatches = 0;
+  const affectedRows = [];
+  let dataRowNo = 0;
+
+  rawLines.forEach((line, lineIdx) => {
+    const isBlank = line.replace(/[\t\r ]/g, '') === '';
+    if (isBlank || lineIdx === headerIdx) return;
+    dataRowNo++;
+    const cells = line.split('\t');
+    const targetCols = colOnly ? [state.col] : cells.map((_, c) => c);
+    let rowHits = 0;
+    let sampleOld = '';
+    let sampleNew = '';
+
+    for (const c of targetCols) {
+      if (c >= cells.length) continue;
+      const cell = cells[c];
+      const hits = cell.match(re);
+      if (hits) {
+        rowHits += hits.length;
+        if (!sampleOld) {
+          sampleOld = cell;
+          sampleNew = cell.replace(re, () => rep);
+        }
+      }
+    }
+    if (rowHits > 0) {
+      totalMatches += rowHits;
+      affectedRows.push({ rowNo: dataRowNo, oldVal: sampleOld, newVal: sampleNew });
+    }
+  });
+
+  return { q, rep, totalMatches, affectedRows, headerIdx, rawLines, re };
+}
+
+function renderFindState() {
+  const colTitle = columnName(state.col) || `คอลัมน์ ${colLetter(state.col)}`;
+  findColLabel.textContent = `เฉพาะ${colTitle}${state.hasHeader ? ' (ข้ามแถวหัวตาราง)' : ''}`;
+
+  const info = analyzeFind();
+  const hasMatch = info.totalMatches > 0;
+  btnFindNext.disabled = !hasMatch;
+  btnReplaceAll.disabled = !hasMatch;
+
+  findCount.classList.toggle('has-match', hasMatch);
+  findCount.classList.toggle('is-none', Boolean(info.q) && !hasMatch);
+  findCount.textContent = !info.q
+    ? ''
+    : hasMatch
+      ? `พบ ${fmt(info.totalMatches)} จุด ใน ${fmt(info.affectedRows.length)} แถว`
+      : 'ไม่พบข้อความนี้';
+
+  // ดักข้อผิดพลาดสำคัญก่อนแทนที่
+  const warnings = [];
+  if (hasMatch && replaceInput.value === '') {
+    warnings.push(`ช่องแทนที่ว่างอยู่ — การกดแทนที่จะลบ “${info.q}” ออกทั้ง ${fmt(info.totalMatches)} จุด`);
+  }
+  if (hasMatch && info.rep && settings().type !== 'qr' && /[^\x20-\x7e]/.test(info.rep)) {
+    warnings.push('ข้อความแทนที่มีอักษรที่ไม่ใช่ภาษาอังกฤษ/ตัวเลข — แถวที่เปลี่ยนจะสร้าง Barcode ไม่ได้ (สร้างได้เฉพาะ QR)');
+  }
+  if (/[\t\r\n]/.test(replaceInput.value)) {
+    warnings.push('ระบบจะตัดตัวคั่น Tab / ขึ้นบรรทัดใหม่ออกอัตโนมัติเพื่อไม่ให้คอลัมน์เลื่อน');
+  }
+  findWarning.hidden = warnings.length === 0;
+  findWarning.textContent = warnings.join(' · ');
+
+  // ตัวอย่างก่อน-หลัง (สูงสุด 4 แถว)
+  findPreview.hidden = !hasMatch;
+  if (hasMatch) {
+    const shown = info.affectedRows.slice(0, 4);
+    const items = shown.map(
+      (r) =>
+        `<li><span>แถว ${fmt(r.rowNo)}:</span> <span class="find-preview__old">${escapeHtml(r.oldVal)}</span> → <span class="find-preview__new">${escapeHtml(r.newVal || '(ว่าง)')}</span></li>`,
+    );
+    if (info.affectedRows.length > 4) {
+      items.push(`<li>…และอีก ${fmt(info.affectedRows.length - 4)} แถว</li>`);
+    }
+    findPreviewList.innerHTML = items.join('');
+  }
+}
+
+function openFind() {
+  findDone.hidden = true;
+  replaceUndoText = null;
+  if (!findModal.open) findModal.showModal();
+  btnFind.classList.add('is-active');
+  renderFindState();
+  findInput.focus();
+  findInput.select();
+}
+
+function closeFind() {
+  if (findModal.open) findModal.close();
+  btnFind.classList.remove('is-active');
+  el.paste.focus();
+}
+
+function findNext() {
+  const q = findInput.value;
+  if (!q) return;
+  const hay = findCase.checked ? el.paste.value : el.paste.value.toLowerCase();
+  const needle = findCase.checked ? q : q.toLowerCase();
+  const start = el.paste.selectionEnd || 0;
+  let idx = hay.indexOf(needle, start);
+  if (idx === -1) idx = hay.indexOf(needle, 0);
+  if (idx === -1) return;
+  closeFind();
+  el.paste.focus();
+  el.paste.setSelectionRange(idx, idx + q.length);
+  updateEditorCursor();
+}
+
+btnFind.addEventListener('click', openFind);
+$('btn-find-close').addEventListener('click', closeFind);
+findModal.addEventListener('click', (e) => {
+  if (e.target === findModal) closeFind();
+});
+findModal.addEventListener('close', () => btnFind.classList.remove('is-active'));
+
+[findInput, replaceInput, findColOnly, findCase].forEach((ctrl) => {
+  ctrl.addEventListener('input', () => {
+    findDone.hidden = true;
+    renderFindState();
+  });
+  ctrl.addEventListener('change', () => {
+    findDone.hidden = true;
+    renderFindState();
+  });
+});
+
+findInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !btnFindNext.disabled) {
+    e.preventDefault();
+    findNext();
+  }
+});
+btnFindNext.addEventListener('click', findNext);
+
+btnReplaceAll.addEventListener('click', () => {
+  const info = analyzeFind();
+  if (!info.totalMatches) return;
+  replaceUndoText = el.paste.value;
+  const colOnly = findColOnly.checked;
+  const nextLines = info.rawLines.map((line, lineIdx) => {
+    if (lineIdx === info.headerIdx || line.replace(/[\t\r ]/g, '') === '') return line;
+    const cells = line.split('\t');
+    if (colOnly) {
+      if (state.col < cells.length) cells[state.col] = cells[state.col].replace(info.re, () => info.rep);
+    } else {
+      for (let c = 0; c < cells.length; c++) cells[c] = cells[c].replace(info.re, () => info.rep);
+    }
+    return cells.join('\t');
+  });
+  el.paste.value = nextLines.join('\n');
+  readInput();
+  findDoneText.textContent = `แทนที่แล้ว ${fmt(info.totalMatches)} จุด ใน ${fmt(info.affectedRows.length)} แถว`;
+  findDone.hidden = false;
+  renderFindState();
+});
+
+btnReplaceUndo.addEventListener('click', () => {
+  if (replaceUndoText === null) return;
+  el.paste.value = replaceUndoText;
+  replaceUndoText = null;
+  findDone.hidden = true;
+  readInput();
+  renderFindState();
+});
+
+document.addEventListener('keydown', (e) => {
+  if (el.generationDialog.open) return;
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f' && paneInput.contains(document.activeElement)) {
+    e.preventDefault();
+    openFind();
+  } else if (e.key === 'Escape' && !findModal.open && paneInput.classList.contains('is-expanded')) {
+    setExpanded(false);
+  }
+});
+
 // ---------- เริ่มต้น ----------
+$('btn-home').addEventListener('click', () => {
+  window.location.reload();
+});
+
+loadSettings();
 hydrateIcons();
 render();
 renderGutter();
+
+const reduceScanMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+let pasteBoxInView = false;
+let scanTimer = null;
+let reverseScan = false;
+
+function updateIntroScan() {
+  const scanning = el.pasteBox.classList.contains('is-scanning');
+  const canScan = pasteBoxInView && !document.hidden && !reduceScanMotion.matches && !app.inert &&
+    el.workbench.classList.contains('is-intro') && !el.pasteBox.matches('.has-data, .is-file-drag');
+  if (!canScan) {
+    clearTimeout(scanTimer);
+    scanTimer = null;
+    if (scanning) el.pasteBox.classList.remove('is-scanning');
+    return;
+  }
+  if (scanTimer !== null || scanning) return;
+
+  scanTimer = setTimeout(() => {
+    scanTimer = null;
+    el.pasteBox.classList.toggle('is-scanning-reverse', reverseScan);
+    el.pasteBox.classList.add('is-scanning');
+    reverseScan = !reverseScan;
+  }, 4000 + Math.random() * 6000);
+}
+
+el.pasteBox.addEventListener('animationend', (e) => {
+  if (e.animationName !== 'intro-scan') return;
+  el.pasteBox.classList.remove('is-scanning');
+  updateIntroScan();
+});
+
+new IntersectionObserver(([entry]) => {
+  pasteBoxInView = entry.isIntersecting;
+  updateIntroScan();
+}).observe(el.pasteBox);
+
+const scanStateObserver = new MutationObserver(updateIntroScan);
+scanStateObserver.observe(el.workbench, { attributeFilter: ['class'] });
+scanStateObserver.observe(el.pasteBox, { attributeFilter: ['class'] });
+scanStateObserver.observe(app, { attributeFilter: ['inert'] });
+document.addEventListener('visibilitychange', updateIntroScan);
+reduceScanMotion.addEventListener('change', updateIntroScan);
+
 // โฟกัสช่องวางข้อมูลเฉพาะเครื่องที่ใช้เมาส์ (มือถือ/แท็บเล็ตจะไม่เด้งคีย์บอร์ดขึ้นมาเอง)
 if (window.matchMedia('(pointer: fine)').matches) el.paste.focus({ preventScroll: true });

@@ -1,6 +1,9 @@
 // สร้างไฟล์ .xlsx ที่ฝังรูป QR และ Barcode (ทำงานใน browser)
 import ExcelJS from 'exceljs';
 
+export const EXPORT_CREATOR = 'QR & Barcode Generator';
+export const EXPORT_SHEET_NAME = 'QR & Barcode';
+
 const PAD = 8; // ช่องว่างรอบรูปในเซลล์ (px)
 const PX_PER_CHAR = 7; // ความกว้างคอลัมน์ Excel 1 หน่วย ≈ 7px
 const PT_PER_PX = 0.75; // ความสูงแถวเป็น point
@@ -37,9 +40,9 @@ export function exportRows({ results, source, extraCols, codes, skipProblems, in
  */
 export async function buildWorkbook(rows, { extraHeaders, valueHeader, hasQr, hasBarcode }, onProgress) {
   const wb = new ExcelJS.Workbook();
-  wb.creator = 'QR & Barcode Generator';
+  wb.creator = EXPORT_CREATOR;
   wb.created = new Date();
-  const ws = wb.addWorksheet('QR & Barcode', { views: [{ state: 'frozen', ySplit: 1 }] });
+  const ws = wb.addWorksheet(EXPORT_SHEET_NAME, { views: [{ state: 'frozen', ySplit: 1 }] });
 
   const extras = rows[0]?.extras.length ? extraHeaders : [];
   const headers = ['ลำดับ', valueHeader || 'ข้อมูล', ...extras];

@@ -1,6 +1,7 @@
 // นำเข้าข้อมูลจากไฟล์ (.xlsx / .csv / .txt / .tsv) อ่านในเครื่องทั้งหมด ไม่ส่งไฟล์ไปที่ใด
 // ผลลัพธ์เป็นตาราง (string[][]) แล้วแปลงเป็นข้อความคั่น tab ใส่กล่องวางข้อมูล เพื่อใช้ขั้นตอนเดิมทั้งหมด
 import ExcelJS from 'exceljs';
+import { EXPORT_CREATOR, EXPORT_SHEET_NAME } from './exporter.js';
 
 export const MAX_FILE_BYTES = 15 * 1024 * 1024;
 
@@ -101,7 +102,24 @@ export async function rowsFromXlsx(buffer) {
       // ตัดคอลัมน์ว่างท้ายตาราง
       let width = 0;
       for (const r of rows) for (let c = r.length - 1; c >= width; c--) if (r[c] !== '') { width = c + 1; break; }
-      return { rows: rows.map((r) => r.slice(0, width)), sheet: ws.name };
+      const isAppExport = wb.creator === EXPORT_CREATOR && ws.name === EXPORT_SHEET_NAME &&
+        rows[0][0] === 'ลำดับ' && width >= 2 && rows.length > 1;
+      if (!isAppExport) return { rows: rows.map((r) => r.slice(0, width)), sheet: ws.name };
+
+      const [headers, ...body] = rows;
+      const imageColumns = new Set(ws.getImages()
+        .filter((image) => image.range.tl.row >= 1)
+        .map((image) => Math.floor(image.range.tl.col)));
+      const isImageColumn = (index, label) =>
+        index >= 2 && headers[index] === label && body.every((row) => row[index] === '');
+      const last = width - 1;
+      // In QR + Barcode mode, the Barcode column may have no images (for example, Thai text).
+      if (isImageColumn(last, 'Barcode') &&
+        (imageColumns.has(last) || (isImageColumn(last - 1, 'QR Code') && imageColumns.has(last - 1)))) {
+        width--;
+      }
+      if (isImageColumn(width - 1, 'QR Code') && imageColumns.has(width - 1)) width--;
+      return { rows: rows.map((r) => r.slice(0, width)), sheet: ws.name, layout: { column: 1, hasHeader: true } };
     }
   }
   throw new Error('ไฟล์นี้ไม่มีข้อมูล');
@@ -115,7 +133,7 @@ export function rowsToTsv(rows) {
 
 /**
  * อ่านไฟล์ที่ผู้ใช้เลือก
- * @returns {Promise<{rows: string[][], sheet?: string}>}
+ * @returns {Promise<{rows: string[][], sheet?: string, layout?: {column: number, hasHeader: boolean}}>}
  */
 export async function readImportFile(file) {
   const kind = fileKind(file.name);

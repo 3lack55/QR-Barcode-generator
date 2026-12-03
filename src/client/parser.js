@@ -93,6 +93,7 @@ export function hasHeaderRow(rows, col) {
   if (rows.length < 2) return false;
   const first = normalizeValue(rows[0][col]);
   if (!first) return false;
+  if (/\d/.test(first)) return false; // A value such as SKU-001 is data even when it starts with a header word.
   if (HEADER_WORDS.test(first)) return true;
   if (NUMBER_LIKE.test(first)) return false;
   const rest = rows.slice(1).map((r) => normalizeValue(r[col])).filter(Boolean);

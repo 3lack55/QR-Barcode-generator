@@ -7,6 +7,19 @@ import { barcodeOptions, PRESETS } from '../src/client/codes.js';
 
 const VALUES = ['1101700230708', 'ABC-001', 'https://example.com/a?b=1', 'สินค้า ล็อต 12/3', '00042'];
 
+describe('chunkRanges', () => {
+  it('covers each row exactly once, including a partial final chunk', () => {
+    expect(chunkRanges(2500, 1000)).toEqual([[0, 1000], [1000, 2000], [2000, 2500]]);
+    expect(chunkRanges(1000, 1000)).toEqual([[0, 1000]]);
+    expect(chunkRanges(0, 1000)).toEqual([]);
+    expect(chunkRanges(12345, 1000).reduce((n, [start, end]) => n + end - start, 0)).toBe(12345);
+  });
+
+  it('rejects an invalid chunk size', () => {
+    expect(() => chunkRanges(1, 0)).toThrow(RangeError);
+  });
+});
+
 describe('qrImage', () => {
   for (const size of ['small', 'medium', 'large']) {
     it(`QR (${size}) decodes back to the exact value, Thai text included`, () => {
@@ -57,15 +70,5 @@ describe('barcode encoding', () => {
         expect(ours.encodings.map((e) => e.data).join('')).toBe(plain.encodings.map((e) => e.data).join(''));
       }
     }
-  });
-});
-
-describe('chunkRanges', () => {
-  it('splits rows into consecutive chunks that cover every row exactly once', () => {
-    expect(chunkRanges(2500, 1000)).toEqual([[0, 1000], [1000, 2000], [2000, 2500]]);
-    expect(chunkRanges(1000, 1000)).toEqual([[0, 1000]]);
-    expect(chunkRanges(0, 1000)).toEqual([]);
-    const ranges = chunkRanges(12345, 1000);
-    expect(ranges.reduce((n, [a, b]) => n + b - a, 0)).toBe(12345);
   });
 });

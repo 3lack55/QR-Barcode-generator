@@ -23,19 +23,14 @@ describe('index.html / main.js', () => {
   const html = readFileSync('src/client/index.html', 'utf8');
   const js = readFileSync('src/client/main.js', 'utf8');
 
-  it('marks both sample-data buttons as dev-only', () => {
-    expect(html).toMatch(/<button[^>]*id="btn-sample"[^>]*data-dev-only/);
-    expect(html).toMatch(/<button[^>]*id="btn-sample-empty"[^>]*data-dev-only/);
-  });
-
-  it('leaves no sample-data button after the build strip', () => {
+  it('leaves no sample-data button in index.html or after build strip', () => {
     const built = stripDevOnly(html);
+    expect(html).not.toContain('btn-sample');
     expect(built).not.toContain('btn-sample');
     expect(built).not.toContain('ข้อมูลตัวอย่าง');
   });
 
-  it('loads the sample generator only in dev, never as a static import', () => {
-    expect(js).not.toMatch(/^import .*sample\.js/m);
-    expect(js).toMatch(/if \(import\.meta\.env\.DEV\)[\s\S]*import\('\.\/sample\.js'\)/);
+  it('never imports the sample generator in main.js', () => {
+    expect(js).not.toContain('sample.js');
   });
 });

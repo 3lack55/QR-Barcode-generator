@@ -1,9 +1,10 @@
-// สร้างภาพ QR และ Barcode เป็น PNG data URL (ทำงานใน browser ทั้งหมด)
+// สร้างภาพ QR และ Barcode ใน browser โดยใช้ PNG สำหรับไฟล์ Excel
 import QRCode from 'qrcode';
 import JsBarcode from 'jsbarcode';
 import { barcodeOptions } from './codes.js';
 
 const QR_MARGIN = 4; // ขอบเงียบ 4 โมดูลตามมาตรฐาน QR
+const SVG_NS = 'http://www.w3.org/2000/svg';
 
 /**
  * วาด QR เป็นพิกเซล RGBA เอง: ใช้จำนวนพิกเซลต่อโมดูลเป็นจำนวนเต็ม ขอบจึงคมเสมอ
@@ -38,31 +39,48 @@ export function makeQr(id, preset, canvas = document.createElement('canvas')) {
   return { url: canvas.toDataURL('image/png'), w: img.width, h: img.width };
 }
 
-/** Barcode Code 128 วาดลง canvas แล้วแปลงเป็น PNG  @returns {{url:string,w:number,h:number}} */
+/** สร้าง Barcode Code 128 สำหรับแสดงในหน้าเว็บและฝังใน Excel */
 export function makeBarcode(id, preset, textOpts, canvas = document.createElement('canvas')) {
-  JsBarcode(canvas, id, barcodeOptions(id, preset, textOpts));
-  return { url: canvas.toDataURL('image/png'), w: canvas.width, h: canvas.height };
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  JsBarcode([canvas, svg], id, barcodeOptions(id, preset, textOpts));
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('focusable', 'false');
+
+  // เก็บแท่งทั้งหมดเป็น path เดียวเพื่อให้ตารางข้อมูลจำนวนมากมี DOM ขนาดเล็ก
+  const bars = svg.querySelector('g');
+  const path = document.createElementNS(SVG_NS, 'path');
+  const segments = [];
+  for (const bar of bars.querySelectorAll('rect')) {
+    const [x, y, width, height] = ['x', 'y', 'width', 'height'].map((name) => Number(bar.getAttribute(name)));
+    segments.push(`M${x} ${y}h${width}v${height}h-${width}z`);
+    bar.remove();
+  }
+  path.setAttribute('d', segments.join(''));
+  bars.prepend(path);
+  return { url: canvas.toDataURL('image/png'), w: canvas.width, h: canvas.height, svg: svg.outerHTML };
 }
 
-/** แบ่งแถว 0..total เป็นก้อนละ size แถว  @returns {[number, number][]} ช่วง [เริ่ม, จบ) */
+/** แบ่งแถวเป็นช่วง [เริ่ม, จบ) ตามขนาดชุด */
 export function chunkRanges(total, size) {
-  const out = [];
-  for (let a = 0; a < total; a += size) out.push([a, Math.min(a + size, total)]);
-  return out;
+  if (!Number.isInteger(size) || size < 1) throw new RangeError('Chunk size must be a positive integer');
+  const ranges = [];
+  for (let start = 0; start < total; start += size) {
+    ranges.push([start, Math.min(start + size, total)]);
+  }
+  return ranges;
 }
 
 /**
- * สร้างรหัสเป็นก้อน (ก้อนละ chunkSize แถว) จนครบทุกแถว ไม่มีการตัดทิ้ง
- * ในแต่ละก้อนทำทีละช่วงเวลาสั้น ๆ (~50ms) แล้วคืนเวลาให้หน้าจอ เพื่อไม่ให้ browser ค้าง
+ * สร้างรหัสเป็นชุด ชุดละ 1,000 แถวโดยปริยาย และคืนเวลาให้หน้าจอทุก ~50ms
  * @param {{index:number,value:string,barcodeOk:boolean}[]} targets
  * @param {{preset, type:'both'|'qr'|'barcode', showText:boolean, mask:boolean}} settings
  * @param {(done:number,total:number,chunk:number,chunks:number)=>void} onProgress
  * @param {{cancelled:boolean}} signal
- * @param {{chunkSize?:number}} [opts]
- * @returns {Promise<Map<number,{qr?:{url,w,h},barcode?:{url,w,h}}>>}
+ * @param {{chunkSize?:number,out?:Map}} [options] out อาจมีภาพที่สร้างไว้แล้วสำหรับแต่ละแถว
+ * @returns {Promise<Map<number,{qr?:{url,w,h},barcode?:{url,w,h,svg}}>>}
  */
-export async function generateAll(targets, settings, onProgress, signal = { cancelled: false }, { chunkSize = 1000 } = {}) {
-  const out = new Map();
+export async function generateAll(targets, settings, onProgress, signal = { cancelled: false }, { chunkSize = 1000, out = new Map() } = {}) {
+  const chunks = chunkRanges(targets.length, chunkSize);
   const qrCanvas = document.createElement('canvas');
   const bcCanvas = document.createElement('canvas');
   // คืนเวลาให้หน้าจอ: MessageChannel ไม่โดนหน่วงขั้นต่ำแบบ setTimeout
@@ -72,26 +90,31 @@ export async function generateAll(targets, settings, onProgress, signal = { canc
       channel.port1.onmessage = resolve;
       channel.port2.postMessage(null);
     });
-  const chunks = chunkRanges(targets.length, chunkSize);
-  for (let c = 0; c < chunks.length && !signal.cancelled; c++) {
-    let [i, end] = chunks[c];
-    while (i < end) {
+  try {
+    for (const [chunk, range] of chunks.entries()) {
       if (signal.cancelled) break;
-      const sliceEnd = performance.now() + 50; // ~20 ครั้ง/วินาที: progress ยังลื่น แต่เสียเวลาสลับน้อย
-      while (i < end && performance.now() < sliceEnd) {
-        const t = targets[i++];
-        const codes = {};
-        if (settings.type !== 'barcode') codes.qr = makeQr(t.value, settings.preset, qrCanvas);
-        // ข้อมูลที่ Barcode ใส่ไม่ได้ (ภาษาไทย / ยาวเกิน) ได้เฉพาะ QR
-        if (settings.type !== 'qr' && t.barcodeOk) codes.barcode = makeBarcode(t.value, settings.preset, settings, bcCanvas);
-        out.set(t.index, codes);
+      let [i, end] = range;
+      while (i < end && !signal.cancelled) {
+        const sliceEnd = performance.now() + 50;
+        while (i < end && performance.now() < sliceEnd) {
+          const t = targets[i++];
+          const codes = out.get(t.index) ?? {};
+          if (settings.type !== 'barcode' && !codes.qr) codes.qr = makeQr(t.value, settings.preset, qrCanvas);
+          // ข้อมูลที่ Barcode ใส่ไม่ได้ (ภาษาไทย / ยาวเกิน) ได้เฉพาะ QR
+          if (settings.type !== 'qr' && t.barcodeOk && !codes.barcode) {
+            codes.barcode = makeBarcode(t.value, settings.preset, settings, bcCanvas);
+          }
+          out.set(t.index, codes);
+        }
+        onProgress(i, targets.length, chunk + 1, chunks.length);
+        await yieldToPage();
       }
-      onProgress(i, targets.length, c + 1, chunks.length);
-      await yieldToPage();
+      // คืนเวลาให้เบราว์เซอร์วาดหน้าจอระหว่างชุด
+      if (!signal.cancelled && chunk + 1 < chunks.length) await new Promise((resolve) => setTimeout(resolve, 0));
     }
-    // จบก้อน: พักด้วย setTimeout ให้ browser วาดหน้าจอและเก็บกวาดหน่วยความจำก่อนเริ่มก้อนถัดไป
-    if (c < chunks.length - 1) await new Promise((r) => setTimeout(r, 0));
+  } finally {
+    channel.port1.close();
+    channel.port2.close();
   }
-  channel.port1.close();
   return out;
 }

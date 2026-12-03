@@ -73,6 +73,7 @@ describe('hasHeaderRow', () => {
 
   it('says no header when the first row looks like the rest', () => {
     expect(hasHeaderRow([['A-001'], ['A-002'], ['A-003']], 0)).toBe(false);
+    expect(hasHeaderRow([['SKU-001'], ['สินค้า']], 0)).toBe(false);
     expect(hasHeaderRow([['100'], ['200']], 0)).toBe(false);
   });
 

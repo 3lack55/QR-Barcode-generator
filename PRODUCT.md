@@ -25,7 +25,7 @@ Everything happens in the user's browser. Data never leaves the device: no exter
 - Works on desktop, tablet and phone. Desktop: paste from Excel. Phone/tablet: paste from Excel/Sheets apps or type.
 - Input arrives as tab-separated text, often with extra columns and sometimes a header row.
 - Exported files are printed on paper/sticker labels and scanned, scanned from screen, or inserted into other documents/systems.
-- Batch sizes from a handful to tens of thousands of rows per run.
+- Supports batches above 2,000 rows. Practical batch size depends on the device and generated images.
 - Runs inside Apps Script's iframe; the user must be signed in to a Google account.
 
 ## Capabilities and Constraints
@@ -36,7 +36,7 @@ Everything happens in the user's browser. Data never leaves the device: no exter
 - User picks which pasted column to encode (default: first column with data); other columns can be carried into the export.
 - QR only, barcode only, or both; three sizes; optional text under the barcode; optional masking that keeps the last 4 characters (text under the barcode only, never the encoded data).
 - Export columns: order | value (stored as text) | extra columns | QR image | barcode image. No status column. Filename `qr-barcode_YYYY-MM-DD_HHmm.xlsx`.
-- Chunked generation (1,000 rows per chunk) with progress and cancel. No row cap: every row is checked and exported into one file. The results table pages 500 rows at a time.
+- Generation runs in batches of 1,000 with progress and cancellation. Eligible rows are exported into one workbook. The results display up to 500 rows per desktop page and 15 cards per mobile page.
 - Privacy: never log or transmit the data.
 
 ## Brand Commitments

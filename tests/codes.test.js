@@ -44,6 +44,10 @@ describe('selectTargets', () => {
   it('passes the value and whether a barcode is possible', () => {
     expect(selectTargets(results, { skipProblems: true })[1]).toEqual({ index: 5, value: 'ไทย', barcodeOk: false });
   });
+
+  it('skips QR-only values in barcode mode', () => {
+    expect(selectTargets(results, { skipProblems: true, type: 'barcode' }).map(t => t.index)).toEqual([0]);
+  });
 });
 
 describe('barcodeOptions', () => {
