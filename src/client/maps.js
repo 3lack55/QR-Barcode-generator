@@ -175,9 +175,7 @@ function inspectMapColumn(sample, column) {
   };
 }
 
-/** Detect a coordinate source from unlabeled rows without choosing between competing columns. */
-export function mapColumnsFromValues(rows, preferredColumn) {
-  const sample = rows.slice(0, 24);
+function inferMapColumns(sample, preferredColumn) {
   const columns = (sample[0] ?? []).map((_, column) => inspectMapColumn(sample, column));
   const combined = columns.filter((column) => column.pairs);
   const separate = columns.filter((column) => column.single);
@@ -205,20 +203,49 @@ export function mapColumnsFromValues(rows, preferredColumn) {
   return selected ? { column: selected.column, longitude: null } : null;
 }
 
-export function validateMapRows(rows, column, longitude) {
-  const entries = rows.map((row) => {
+/** Detect a coordinate source from unlabeled rows without choosing between competing columns. */
+export function mapColumnsFromValues(rows, preferredColumn) {
+  const sample = rows.slice(0, 24);
+  const source = inferMapColumns(sample, preferredColumn);
+  if (source || sample[0]?.length !== 2) return source;
+
+  // Ordinary rows can appear before the first coordinate pair in a two-column paste.
+  const pairedRows = rows.filter(([first, second]) => first && second).slice(0, 24);
+  return pairedRows.length ? inferMapColumns(pairedRows, preferredColumn) : null;
+}
+
+export function detectMapRows(rows, valueColumn, source) {
+  const column = source?.column ?? valueColumn;
+  const longitude = source?.longitude ?? null;
+  return rows.map((row) => {
     const first = row[column] ?? '';
-    const second = longitude === null ? undefined : (row[longitude] ?? '');
-    const raw = second === undefined ? first : [first, second].filter(Boolean).join(', ');
-    const coordinates = parseCoordinates(first, second)?.map((angle) => formatDegrees.format(angle)).join(',');
-    const link = coordinates ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(coordinates)}` : '';
-    return { raw, coordinates, link };
-  });
-  return validateValues(entries.map(({ link }) => link)).map((result, index) => {
-    const { raw, coordinates } = entries[index];
-    if (!coordinates && normalizeValue(raw)) {
-      return { ...result, raw, status: STATUS.INVALID_COORDINATES };
+    const second = longitude === null ? '' : (row[longitude] ?? '');
+    const raw = [first, second].filter(Boolean).join(', ');
+    const firstAngle = longitude !== null && !second ? parseAngle(cleanCoordinate(first)) : null;
+    const pair = firstAngle ? null : parseCoordinates(first, second || undefined);
+    // A row may have a complete pair in its primary cell even when other rows use separate columns.
+    const fallback = pair || column === valueColumn || longitude === valueColumn ? null : parseCoordinates(row[valueColumn]);
+    const coordinates = (pair ?? fallback)?.map((angle) => formatDegrees.format(angle)).join(',');
+    if (coordinates) {
+      return {
+        raw: fallback ? row[valueColumn] : raw,
+        coordinates,
+        link: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(coordinates)}`,
+      };
     }
-    return { ...result, raw, coordinates };
+    return longitude !== null && (second || firstAngle) ? { raw } : null;
+  });
+}
+
+export function validateMappedRows(rows, valueColumn, detected, isEnabled) {
+  const sources = rows.map((row, i) => {
+    const map = isEnabled(i) ? detected[i] : null;
+    return map ? (map.link ?? '') : row[valueColumn];
+  });
+  return validateValues(sources).map((result, i) => {
+    const map = isEnabled(i) ? detected[i] : null;
+    if (!map) return result;
+    if (!map.link) return { ...result, raw: map.raw, status: STATUS.INVALID_COORDINATES };
+    return { ...result, raw: map.raw, coordinates: map.coordinates };
   });
 }

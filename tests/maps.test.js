@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import jsQR from 'jsqr';
 import { PRESETS, selectTargets } from '../src/client/codes.js';
 import { qrImage } from '../src/client/generator.js';
-import { mapColumnsFromHeader, mapColumnsFromValues, parseCoordinates, validateMapRows } from '../src/client/maps.js';
+import { detectMapRows, mapColumnsFromHeader, mapColumnsFromValues, parseCoordinates, validateMappedRows } from '../src/client/maps.js';
 import { parseTable } from '../src/client/parser.js';
 import { STATUS } from '../src/client/validator.js';
 
@@ -71,9 +71,19 @@ describe('Google Maps coordinates', () => {
     const rows = parseTable(input);
     const detected = mapColumnsFromValues(rows, 0);
     expect(detected).toEqual({ column: 0, longitude: 1 });
-    const results = validateMapRows(rows, detected.column, detected.longitude);
+    const results = validateMappedRows(rows, 0, detectMapRows(rows, 0, detected), () => true);
     expect(results.map((row) => row.status)).toEqual(Array(8).fill(STATUS.VALID));
     expect(results[0].value).toBe('https://www.google.com/maps/search/?api=1&query=14.5814551%2C102.1187995');
+  });
+
+  it('detects sparse split coordinates after ordinary rows in a two-column paste', () => {
+    const rows = Array.from({ length: 30 }, (_, i) => [`SKU-${i + 1}`, '']);
+    rows.push(['14.5814551', '102.1187995']);
+    const source = mapColumnsFromValues(rows, 0);
+    expect(source).toEqual({ column: 0, longitude: 1 });
+    const detected = detectMapRows(rows, 0, source);
+    expect(detected.filter(Boolean)).toHaveLength(1);
+    expect(detected.at(-1)?.coordinates).toBe('14.5814551,102.1187995');
   });
 
   it.each([
@@ -93,19 +103,43 @@ describe('Google Maps coordinates', () => {
     expect(mapColumnsFromValues([['14.58', '102.12'], ['102.13', '14.59']], 0)).toBeNull();
   });
 
-  it('deduplicates locations, skips bad rows regardless of the skip toggle, and encodes the Maps URL', () => {
-    const rows = validateMapRows([
+  it('deduplicates locations, preserves ordinary rows, and encodes the Maps URL', () => {
+    const input = [
       ['13.5,100.5'], ['13°30\'N,100°30\'E'], ['13.5'], [''], ['1e-7,100.5'],
-    ], 0, null);
+    ];
+    const rows = validateMappedRows(input, 0, detectMapRows(input, 0, null), () => true);
     expect(rows.map((row) => row.status)).toEqual([
-      STATUS.VALID, STATUS.DUPLICATE, STATUS.INVALID_COORDINATES, STATUS.EMPTY, STATUS.VALID,
+      STATUS.VALID, STATUS.DUPLICATE, STATUS.VALID, STATUS.EMPTY, STATUS.VALID,
     ]);
-    expect(rows[2]).toMatchObject({ raw: '13.5', value: '' });
-    expect(selectTargets(rows, { type: 'qr', skipProblems: false }).map(({ index }) => index)).toEqual([0, 1, 4]);
+    expect(rows[2]).toMatchObject({ raw: '13.5', value: '13.5' });
+    expect(selectTargets(rows, { type: 'qr', skipProblems: false }).map(({ index }) => index)).toEqual([0, 1, 2, 4]);
     const targets = selectTargets(rows, { type: 'qr', skipProblems: true });
-    expect(targets.map(({ index }) => index)).toEqual([0, 4]);
-    const image = qrImage(targets[1].value, PRESETS.medium);
+    expect(targets.map(({ index }) => index)).toEqual([0, 2, 4]);
+    const image = qrImage(targets.at(-1).value, PRESETS.medium);
     const decoded = jsQR(image.data, image.width, image.width)?.data;
     expect(decoded).toBe('https://www.google.com/maps/search/?api=1&query=0.0000001%2C100.5');
+  });
+
+  it('uses map QR only for the enabled rows and keeps the ordinary barcode targets', () => {
+    const input = [['SKU-1'], ['13.5,100.5'], ['14.5,101.5']];
+    const detected = detectMapRows(input, 0, null);
+    expect(detected.map((row) => row?.coordinates)).toEqual([undefined, '13.5,100.5', '14.5,101.5']);
+    const rows = validateMappedRows(input, 0, detected, (index) => index !== 1);
+    const targets = selectTargets(rows, { type: 'barcode', skipProblems: true });
+    expect(targets).toEqual([
+      { index: 0, value: 'SKU-1', barcodeOk: true },
+      { index: 1, value: '13.5,100.5', barcodeOk: true },
+      { index: 2, value: 'https://www.google.com/maps/search/?api=1&query=14.5%2C101.5', barcodeOk: false, type: 'qr' },
+    ]);
+  });
+
+  it('accepts complete pairs in column A while handling separate Lat/Long columns', () => {
+    const input = [['14,58', ''], ['SKU-1', ''], ['13.5', '100.5'], ['14.6, 101.5', ''], ['91', '102']];
+    const detected = detectMapRows(input, 0, { column: 0, longitude: 1 });
+    expect(detected.map((row) => row?.coordinates)).toEqual([undefined, undefined, '13.5,100.5', '14.6,101.5', undefined]);
+    const rows = validateMappedRows(input, 0, detected, () => true);
+    expect(rows.map((row) => row.status)).toEqual([
+      STATUS.INVALID_COORDINATES, STATUS.VALID, STATUS.VALID, STATUS.VALID, STATUS.INVALID_COORDINATES,
+    ]);
   });
 });

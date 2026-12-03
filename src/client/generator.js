@@ -72,7 +72,7 @@ export function chunkRanges(total, size) {
 
 /**
  * สร้างรหัสเป็นชุด ชุดละ 1,000 แถวโดยปริยาย และคืนเวลาให้หน้าจอทุก ~50ms
- * @param {{index:number,value:string,barcodeOk:boolean}[]} targets
+ * @param {{index:number,value:string,barcodeOk:boolean,type?:'qr'}[]} targets
  * @param {{preset, type:'both'|'qr'|'barcode', showText:boolean, mask:boolean}} settings
  * @param {(done:number,total:number,chunk:number,chunks:number)=>void} onProgress
  * @param {{cancelled:boolean}} signal
@@ -99,9 +99,10 @@ export async function generateAll(targets, settings, onProgress, signal = { canc
         while (i < end && performance.now() < sliceEnd) {
           const t = targets[i++];
           const codes = out.get(t.index) ?? {};
-          if (settings.type !== 'barcode' && !codes.qr) codes.qr = makeQr(t.value, settings.preset, qrCanvas);
+          const type = t.type ?? settings.type;
+          if (type !== 'barcode' && !codes.qr) codes.qr = makeQr(t.value, settings.preset, qrCanvas);
           // ข้อมูลที่ Barcode ใส่ไม่ได้ (ภาษาไทย / ยาวเกิน) ได้เฉพาะ QR
-          if (settings.type !== 'qr' && t.barcodeOk && !codes.barcode) {
+          if (type !== 'qr' && t.barcodeOk && !codes.barcode) {
             codes.barcode = makeBarcode(t.value, settings.preset, settings, bcCanvas);
           }
           out.set(t.index, codes);

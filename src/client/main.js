@@ -1,9 +1,9 @@
 import { parseTable, guessColumn, hasHeaderRow, lineLabels } from './parser.js';
-import { validateValues, STATUS } from './validator.js';
+import { STATUS } from './validator.js';
 import { describeStatus, barcodeNote } from './messages.js';
 import { ICONS, hydrateIcons } from './icons.js';
 import { PRESETS, selectTargets } from './codes.js';
-import { mapColumnsFromHeader, mapColumnsFromValues, validateMapRows } from './maps.js';
+import { mapColumnsFromHeader, mapColumnsFromValues, detectMapRows, validateMappedRows } from './maps.js';
 import { generateAll } from './generator.js';
 import ExportWorker from './export-worker.js?worker&inline';
 import { isLineIosBrowser, lineExternalBrowserUrl, startExportDownload } from './download.js';
@@ -39,7 +39,9 @@ const el = {
   fieldColumn: $('field-column'),
   column: $('id-column'),
   mapMode: $('btn-map-mode'),
+  mapModeCount: $('map-mode-count'),
   mapColumns: $('map-columns'),
+  mapLatitude: $('map-latitude'),
   longitude: $('map-longitude'),
   mapCoordinateExample: $('map-coordinate-example'),
   wrapHasHeader: $('wrap-has-header'),
@@ -112,9 +114,11 @@ const state = {
   hasUsedWorkspace: false,
   table: [], // ทุกแถวที่วาง (รวมหัวตาราง)
   col: 0, // คอลัมน์ที่จะสร้างรหัส
-  mapMode: false,
-  longitudeCol: null,
-  normalLayout: null,
+  mapsEnabled: true,
+  mapOverrides: new Map(),
+  mapRows: [],
+  mapSource: null,
+  manualMapSource: false,
   hasHeader: false,
   filter: 'all',
   resultPage: 0,
@@ -149,10 +153,11 @@ function readInput({ fresh = false, layout } = {}) {
   const width = state.table[0]?.length ?? 0;
   if (fresh || state.col >= width) {
     state.col = layout?.column ?? guessColumn(state.table);
-    state.hasHeader = layout?.hasHeader ?? hasHeaderRow(state.table, state.col);
-    if (state.mapMode) selectMapColumns();
-  } else if (state.mapMode && state.longitudeCol !== null && state.longitudeCol >= width) {
-    state.longitudeCol = null;
+    state.hasHeader = Boolean(mapColumnsFromHeader(state.table[0])) || (layout?.hasHeader ?? hasHeaderRow(state.table, state.col));
+    state.manualMapSource = false;
+    state.mapOverrides.clear();
+  } else if (state.mapSource && (state.mapSource.column >= width || state.mapSource.longitude >= width)) {
+    state.manualMapSource = false;
   }
   validate();
   renderOptions();
@@ -225,26 +230,43 @@ function columnName(c) {
   return (state.hasHeader && state.table[0]?.[c]) || '';
 }
 
-function selectMapColumns() {
-  state.normalLayout = { column: state.col, hasHeader: state.hasHeader };
-  const header = mapColumnsFromHeader(state.table[0]);
-  if (header) state.hasHeader = true;
-  const detected = header ?? mapColumnsFromValues(dataRows(), state.col);
-  state.longitudeCol = detected?.longitude ?? null;
-  if (detected) state.col = detected.column;
+function isMapEnabled(index) {
+  return state.mapOverrides.get(index) ?? state.mapsEnabled;
+}
+
+function mapSelection() {
+  let total = 0;
+  let enabled = 0;
+  state.mapRows.forEach((map, index) => {
+    if (!map?.link) return;
+    total++;
+    if (isMapEnabled(index)) enabled++;
+  });
+  return { total, enabled };
+}
+
+function applyMapSelection(rows = dataRows()) {
+  state.results = validateMappedRows(rows, state.col, state.mapRows, isMapEnabled);
+  cancelGeneration();
+  state.codes = null;
+  state.codesFor = null;
+  el.generationError.hidden = true;
 }
 
 function validate() {
   const rows = dataRows();
-  state.results = state.mapMode
-    ? validateMapRows(rows, state.col, state.longitudeCol)
-    : validateValues(rows.map((r) => r[state.col]));
+  if (!state.manualMapSource) {
+    const header = state.hasHeader ? mapColumnsFromHeader(state.table[0]) : null;
+    state.mapSource = header ?? mapColumnsFromValues(rows, state.col);
+  }
+  const detected = detectMapRows(rows, state.col, state.mapSource);
+  for (const index of state.mapOverrides.keys()) {
+    if (state.mapRows[index]?.link !== detected[index]?.link) state.mapOverrides.delete(index);
+  }
+  state.mapRows = detected;
+  applyMapSelection(rows);
   state.resultPage = 0;
-  // ข้อมูลเปลี่ยน → รหัสชุดเดิมใช้ไม่ได้แล้ว
-  cancelGeneration();
-  state.codes = null;
   state.imageCache = null;
-  el.generationError.hidden = true;
 }
 
 // ---------- ตั้งค่าและสร้างรหัส ----------
@@ -252,7 +274,7 @@ function validate() {
 function settings() {
   const { type, size, showText, mask, skip } = appliedSettings;
   return {
-    type: state.mapMode ? 'qr' : type,
+    type,
     size,
     preset: PRESETS[size],
     showText,
@@ -288,7 +310,12 @@ function renderGenerate() {
   el.download.disabled = busy || Boolean(state.exportWorker) || el.importBtn.disabled;
   el.generate.setAttribute('aria-busy', String(busy));
   el.download.setAttribute('aria-busy', String(busy));
-  const typeLabel = state.mapMode ? 'QR แผนที่' : { both: 'QR + Barcode', qr: 'QR', barcode: 'Barcode' }[s.type];
+  const { total, enabled } = mapSelection();
+  el.mapMode.disabled = total === 0;
+  el.mapMode.setAttribute('aria-pressed', enabled === 0 ? 'false' : (enabled === total ? 'true' : 'mixed'));
+  el.mapMode.title = total ? (enabled === total ? 'ปิด QR แผนที่ทั้งหมด' : 'เปิด QR แผนที่ทั้งหมด') : 'ยังไม่พบพิกัด';
+  el.mapModeCount.textContent = total ? `${fmt(enabled)}/${fmt(total)}` : '';
+  const typeLabel = { both: 'QR + Barcode', qr: 'QR', barcode: 'Barcode' }[s.type];
   const downloadRows = ready ? exportCount() : s.skipProblems ? n : state.results.length;
   $('settings-badge').textContent = `${typeLabel} · ${s.preset.label}`;
   if (busy) return;
@@ -304,11 +331,11 @@ function renderGenerate() {
 }
 
 function extraColumns() {
-  return (state.table[0] || []).map((_, c) => c).filter((c) => c !== state.col && c !== state.longitudeCol);
+  return (state.table[0] || []).map((_, c) => c).filter((c) => c !== state.col);
 }
 
 function exportExtraColumns() {
-  return state.mapMode ? (state.table[0] || []).map((_, c) => c) : extraColumns();
+  return state.results.some((row) => row.coordinates) ? (state.table[0] || []).map((_, c) => c) : extraColumns();
 }
 
 function exportCount() {
@@ -405,7 +432,9 @@ function download(parts) {
     includeExtra: appliedSettings.includeExtra,
   };
   const extraHeaders = extraCols.map((c) => columnName(c) || `คอลัมน์ ${colLetter(c)}`);
-  const valueHeader = state.mapMode ? 'ลิงก์ Google Maps' : columnName(state.col);
+  const hasMaps = state.results.some((r, i) => r.coordinates && state.codes.has(i));
+  const hasNormalCodes = state.results.some((r, i) => !r.coordinates && state.codes.has(i));
+  const valueHeader = hasMaps ? (hasNormalCodes ? 'ข้อมูล / ลิงก์ Google Maps' : 'ลิงก์ Google Maps') : columnName(state.col);
   const moveFocus = document.activeElement === el.download;
   el.exportOpenBrowser.hidden = true;
   el.exportToast.hidden = false;
@@ -439,7 +468,7 @@ function download(parts) {
     worker.postMessage({
       exportData,
       parts,
-      options: { extraHeaders, valueHeader, hasQr: s.type !== 'barcode', hasBarcode: s.type !== 'qr' },
+      options: { extraHeaders, valueHeader, hasQr: hasMaps || s.type !== 'barcode', hasBarcode: hasNormalCodes && s.type !== 'qr' },
     });
     renderGenerate();
   } catch {
@@ -491,10 +520,11 @@ async function generate(trigger = document.activeElement) {
   const barcode = sameBarcodeText ? previous.barcode : new Map();
   const codes = new Map();
   const pending = [];
-  const wantQr = s.type !== 'barcode';
   for (const t of list) {
     const entry = {};
-    const wantBarcode = s.type !== 'qr' && t.barcodeOk;
+    const type = t.type ?? s.type;
+    const wantQr = type !== 'barcode';
+    const wantBarcode = type !== 'qr' && t.barcodeOk;
     if (wantQr && qr.has(t.value)) entry.qr = qr.get(t.value);
     if (wantBarcode && barcode.has(t.value)) entry.barcode = barcode.get(t.value);
     codes.set(t.index, entry);
@@ -570,8 +600,7 @@ function renderOptions() {
   el.column.disabled = width < 2;
   el.hasHeader.checked = state.hasHeader;
   el.mapMode.hidden = width === 0;
-  el.mapMode.setAttribute('aria-pressed', String(state.mapMode));
-  el.mapColumns.hidden = width === 0 || !state.mapMode;
+  el.mapColumns.hidden = width < 2;
 
   const head = state.table[0] || [];
   const sampleRow = state.table[state.hasHeader ? 1 : 0] || [];
@@ -579,21 +608,20 @@ function renderOptions() {
     const hint = state.hasHeader ? head[c] : sampleRow[c];
     return hint ? `คอลัมน์ ${colLetter(c)}: ${hint.slice(0, 24)}` : `คอลัมน์ ${colLetter(c)}`;
   });
-  el.column.innerHTML = columnLabels.map((label, c) => `<option value="${c}">${escapeHtml(label)}</option>`).join('');
+  const options = columnLabels.map((label, c) => `<option value="${c}">${escapeHtml(label)}</option>`);
+  el.column.innerHTML = options.join('');
   el.column.value = String(state.col);
-  const columnLabel = state.mapMode
-    ? (state.longitudeCol === null ? 'คอลัมน์พิกัด' : 'คอลัมน์ละติจูด')
-    : 'คอลัมน์ที่จะสร้างรหัส';
-  el.column.setAttribute('aria-label', columnLabel);
-  el.column.title = columnLabel;
-  if (state.mapMode) {
-    const choices = columnLabels.map((label, c) => c === state.col ? '' : `<option value="${c}">${escapeHtml(label)}</option>`);
-    el.longitude.innerHTML = '<option value="">อยู่ในคอลัมน์เดียวกัน</option>' + choices.join('');
-    el.longitude.value = state.longitudeCol ?? '';
-    el.longitude.disabled = width < 2;
-    el.mapCoordinateExample.textContent = state.longitudeCol === null
-      ? (width > 1 ? 'ถ้าแยก Lat/Long คนละคอลัมน์ ให้เลือกคอลัมน์ลองจิจูดที่นี่' : 'พิกัดคอลัมน์เดียว เช่น 13.7563, 100.5018')
-      : `ละติจูดมาจากคอลัมน์ ${colLetter(state.col)} ที่เลือกด้านบน`;
+  if (width >= 2) {
+    const detected = state.mapSource;
+    const latitude = detected?.column ?? state.col;
+    const autoColumn = detected && !state.manualMapSource ? ` · ${columnLabels[latitude]}` : '';
+    el.mapLatitude.innerHTML = `<option value="">ตรวจอัตโนมัติ${escapeHtml(autoColumn)}</option>` + options.join('');
+    el.mapLatitude.value = state.manualMapSource ? latitude : '';
+    el.longitude.innerHTML = '<option value="">อยู่ในคอลัมน์เดียวกัน</option>' + options.filter((_, c) => c !== latitude).join('');
+    el.longitude.value = detected?.longitude ?? '';
+    el.mapCoordinateExample.textContent = detected?.longitude == null
+      ? 'เลือกคอลัมน์ลองจิจูดถ้าพิกัดอยู่คนละคอลัมน์'
+      : `ละติจูดคอลัมน์ ${colLetter(latitude)} · ลองจิจูดคอลัมน์ ${colLetter(detected.longitude)}`;
   }
 }
 
@@ -626,11 +654,17 @@ function rowHtml(r, index, source, extraCols, wantBarcode) {
     })
     .join('');
   const ok = r.status === STATUS.VALID;
-  const qrOnly = wantBarcode && r.status !== STATUS.EMPTY && r.status !== STATUS.SCIENTIFIC && r.status !== STATUS.TOOLONG ? barcodeNote(r.barcode) : '';
-  const compactStatus = ok && !d.detail && !qrOnly;
+  const hasMap = Boolean(state.mapRows[index]?.link);
+  const enabled = hasMap && isMapEnabled(index);
+  const mapButton = hasMap ? `<button type="button" class="btn map-row-toggle" data-map-index="${index}"
+    aria-label="QR แผนที่ของแถว ${index + 1}" aria-pressed="${enabled}"
+    title="${enabled ? 'ปิด QR แผนที่ของแถวนี้' : 'เปิด QR แผนที่ของแถวนี้'}">${ICONS['map-pin']}</button>` : '';
+  const qrOnly = wantBarcode && !r.coordinates && (ok || r.status === STATUS.DUPLICATE) ? barcodeNote(r.barcode) : '';
+  const compactStatus = ok && !d.detail && !qrOnly && !hasMap;
+  const value = hasMap ? `<div class="mapped-value">${mapButton}${valueHtml(r)}</div>` : valueHtml(r);
   return `<tr class="row row--${r.status}${ok ? '' : ' row--problem'}" role="row">
     <td class="ledger__no" role="cell">${index + 1}</td>
-    <td class="ledger__serial" role="cell">${valueHtml(r)}</td>
+    <td class="ledger__serial" role="cell">${value}</td>
     ${extraTds}
     ${state.codes ? codesHtml(index) : ''}
     <td class="ledger__stub${compactStatus ? ' ledger__stub--compact' : ''}" role="cell">
@@ -771,7 +805,7 @@ function render() {
 
   const wantBarcode = settings().type !== 'qr';
   const qrOnly = wantBarcode
-    ? state.results.filter((r) => r.status === STATUS.VALID && !r.barcode.ok).length
+    ? state.results.filter((r) => r.status === STATUS.VALID && !r.coordinates && !r.barcode.ok).length
     : 0;
   const order = [STATUS.DUPLICATE, STATUS.INVALID_COORDINATES, STATUS.SCIENTIFIC, STATUS.TOOLONG, STATUS.EMPTY];
   const names = {
@@ -791,7 +825,7 @@ function render() {
   renderAlerts(counts);
 
   const extraCols = extraColumns();
-  el.thSerial.textContent = state.mapMode ? 'พิกัด' : (columnName(state.col) || 'ข้อมูล');
+  el.thSerial.textContent = columnName(state.col) || 'ข้อมูล';
   const headRow = el.thSerial.parentElement;
   headRow.querySelectorAll('.ledger__extra-th').forEach((th) => th.remove());
   for (const c of extraCols) {
@@ -880,27 +914,36 @@ function refreshInputResults() {
 
 el.mapMode.addEventListener('click', () => {
   if (inputTimer !== null) readInput();
-  state.mapMode = !state.mapMode;
-  if (state.mapMode) {
-    selectMapColumns();
-  } else {
-    const width = state.table[0]?.length ?? 0;
-    state.col = state.normalLayout.column < width ? state.normalLayout.column : guessColumn(state.table);
-    state.hasHeader = state.normalLayout.hasHeader;
-    state.normalLayout = null;
-    state.longitudeCol = null;
-  }
-  refreshInputResults();
+  const { total, enabled } = mapSelection();
+  if (!total) return;
+  state.mapsEnabled = enabled < total;
+  state.mapOverrides.clear();
+  applyMapSelection();
+  render();
+  renderGutter();
 });
 
 el.column.addEventListener('change', () => {
   state.col = Number(el.column.value);
-  if (state.col === state.longitudeCol) state.longitudeCol = null;
+  refreshInputResults();
+});
+
+el.mapLatitude.addEventListener('change', () => {
+  state.manualMapSource = el.mapLatitude.value !== '';
+  if (state.manualMapSource) {
+    const column = Number(el.mapLatitude.value);
+    const longitude = state.mapSource?.longitude ?? null;
+    state.mapSource = { column, longitude: column === longitude ? null : longitude };
+  }
   refreshInputResults();
 });
 
 el.longitude.addEventListener('change', () => {
-  state.longitudeCol = el.longitude.value === '' ? null : Number(el.longitude.value);
+  state.manualMapSource = true;
+  state.mapSource = {
+    column: state.mapSource?.column ?? state.col,
+    longitude: el.longitude.value === '' ? null : Number(el.longitude.value),
+  };
   refreshInputResults();
 });
 
@@ -1152,6 +1195,20 @@ el.generationDialog.addEventListener('cancel', (e) => {
 
 // ดูรหัสขนาดจริง
 el.rows.addEventListener('click', (e) => {
+  const mapButton = e.target.closest('[data-map-index]');
+  if (mapButton) {
+    if (inputTimer !== null) {
+      readInput();
+      return;
+    }
+    const index = Number(mapButton.dataset.mapIndex);
+    state.mapOverrides.set(index, !isMapEnabled(index));
+    applyMapSelection();
+    render();
+    renderGutter();
+    (el.rows.querySelector(`[data-map-index="${index}"]`) ?? el.mapMode).focus({ preventScroll: true });
+    return;
+  }
   const btn = e.target.closest('.codes');
   if (!btn) return;
   const index = Number(btn.dataset.index);
@@ -1234,8 +1291,6 @@ function renderBarcodeSettings() {
 
 function openSettings() {
   applySettingsValues(appliedSettings);
-  $('settings-type-section').hidden = state.mapMode;
-  $('settings-barcode-section').hidden = state.mapMode;
   renderBarcodeSettings();
   settingsBackdrop.hidden = false;
   settingsDrawer.inert = false;

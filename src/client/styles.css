@@ -662,9 +662,23 @@ textarea {
   color: var(--accent-deep);
 }
 
-.map-mode[aria-pressed='false']:hover {
+.map-mode__count {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.map-mode__count:empty {
+  display: none;
+}
+
+.map-mode[aria-pressed='false']:not(:disabled):hover,
+.map-mode[aria-pressed='mixed'] {
   background: var(--accent-soft);
   border-color: var(--accent-border);
+}
+
+.map-mode:disabled .icon {
+  color: inherit;
 }
 
 .map-mode[aria-pressed='true'] {
@@ -683,20 +697,63 @@ textarea {
 }
 
 .map-columns {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  gap: 4px 10px;
   padding: 8px 10px;
   border-radius: var(--r);
   background: var(--bg);
   font-size: 0.875rem;
 }
 
+.map-columns summary {
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+.map-columns__fields {
+  display: grid;
+  grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
+  align-items: center;
+  gap: 6px 10px;
+  padding-top: 8px;
+}
+
 .map-columns small {
   grid-column: 1 / -1;
   color: var(--ink-2);
   font-size: 0.8125rem;
+}
+
+.mapped-value {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.map-row-toggle.btn {
+  flex: none;
+  width: 32px;
+  min-height: 32px;
+  padding: 0;
+  border-color: var(--rule);
+  color: var(--ink-2);
+}
+
+.map-row-toggle.btn[aria-pressed='true'],
+.map-row-toggle.btn:hover {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent-deep);
+}
+
+.map-row-toggle svg {
+  width: 16px;
+  height: 16px;
+}
+
+@media (pointer: coarse) {
+  .map-row-toggle.btn {
+    width: 44px;
+    min-height: 44px;
+  }
 }
 
 .col-picker__field select {

@@ -28,6 +28,10 @@ export function selectTargets(results, { skipProblems, type }) {
   results.forEach((r, index) => {
     if (r.status !== STATUS.VALID && r.status !== STATUS.DUPLICATE) return;
     if (skipProblems && r.status !== STATUS.VALID) return;
+    if (r.coordinates) {
+      out.push({ index, value: r.value, barcodeOk: false, type: 'qr' });
+      return;
+    }
     if (type === 'barcode' && !r.barcode.ok) return;
     out.push({ index, value: r.value, barcodeOk: r.barcode.ok });
   });
