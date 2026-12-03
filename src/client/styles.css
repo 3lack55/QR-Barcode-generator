@@ -651,11 +651,24 @@ textarea {
   min-width: 0;
 }
 
+.map-toolbar,
 .map-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+}
+
+.map-toolbar:not(:has(> :not([hidden]))) {
+  display: none;
+}
+
+.map-columns-toggle .icon {
+  transform: rotate(-90deg);
+}
+
+.map-columns-toggle[aria-expanded='true'] .icon {
+  transform: none;
 }
 
 .map-mode.btn {
@@ -715,23 +728,14 @@ textarea {
 }
 
 .map-columns {
-  padding: 8px 10px;
-  border-radius: var(--r);
-  background: var(--bg);
-  font-size: 0.875rem;
-}
-
-.map-columns summary {
-  color: var(--ink-2);
-  cursor: pointer;
-}
-
-.map-columns__fields {
   display: grid;
   grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
   align-items: center;
   gap: 6px 10px;
-  padding-top: 8px;
+  padding: 8px 10px;
+  border-radius: var(--r);
+  background: var(--bg);
+  font-size: 0.875rem;
 }
 
 .map-columns small {
@@ -882,7 +886,7 @@ textarea {
 }
 
 @media (pointer: coarse) {
-  .map-actions .btn {
+  .map-toolbar .btn {
     min-height: 44px;
   }
 }

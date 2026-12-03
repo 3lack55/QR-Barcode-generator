@@ -48,6 +48,7 @@ const el = {
   mapMode: $('btn-map-mode'),
   mapModeCount: $('map-mode-count'),
   mapText: $('btn-map-text'),
+  mapColumnsToggle: $('map-columns-toggle'),
   mapColumns: $('map-columns'),
   mapLatitude: $('map-latitude'),
   longitude: $('map-longitude'),
@@ -170,7 +171,7 @@ function setInputLoading(loading) {
   el.inputProgress.hidden = !loading;
   el.pasteBox.classList.toggle('is-checking', loading);
   el.result.setAttribute('aria-busy', String(loading));
-  for (const control of [el.result, el.resultActions, el.options, el.wrapHasHeader, el.mapColumns, el.mapActions, $('btn-find'), $('btn-trim')]) {
+  for (const control of [el.result, el.resultActions, el.options, el.wrapHasHeader, el.mapColumns, el.mapColumnsToggle, el.mapActions, $('btn-find'), $('btn-trim')]) {
     control.inert = loading || inputFailed;
   }
   if (loading) {
@@ -739,7 +740,8 @@ function renderOptions() {
   el.fieldColumn.hidden = width === 0;
   el.column.disabled = width < 2;
   el.hasHeader.checked = state.hasHeader;
-  el.mapColumns.hidden = width < 2;
+  el.mapColumnsToggle.hidden = width < 2;
+  el.mapColumns.hidden = width < 2 || el.mapColumnsToggle.getAttribute('aria-expanded') !== 'true';
 
   const head = state.table[0] || [];
   const sampleRow = state.table[state.hasHeader ? 1 : 0] || [];
@@ -758,9 +760,8 @@ function renderOptions() {
     el.mapLatitude.value = state.manualMapSource ? latitude : '';
     el.longitude.innerHTML = '<option value="">อยู่ในคอลัมน์เดียวกัน</option>' + options.filter((_, c) => c !== latitude).join('');
     el.longitude.value = detected?.longitude ?? '';
-    el.mapCoordinateExample.textContent = detected?.longitude == null
-      ? 'เลือกคอลัมน์ลองจิจูดถ้าพิกัดอยู่คนละคอลัมน์'
-      : `ละติจูดคอลัมน์ ${colLetter(latitude)} · ลองจิจูดคอลัมน์ ${colLetter(detected.longitude)}`;
+    el.mapCoordinateExample.hidden = detected?.longitude != null;
+    el.mapCoordinateExample.textContent = el.mapCoordinateExample.hidden ? '' : 'เลือกคอลัมน์ลองจิจูดถ้าพิกัดอยู่คนละคอลัมน์';
   }
 }
 
@@ -1090,6 +1091,12 @@ el.mapText.addEventListener('click', () => setMapLinkMode(false));
 el.column.addEventListener('change', () => {
   state.col = Number(el.column.value);
   refreshInputResults();
+});
+
+el.mapColumnsToggle.addEventListener('click', () => {
+  const expanded = el.mapColumns.hidden;
+  el.mapColumnsToggle.setAttribute('aria-expanded', String(expanded));
+  el.mapColumns.hidden = !expanded;
 });
 
 el.mapLatitude.addEventListener('change', () => {
