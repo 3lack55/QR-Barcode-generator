@@ -86,6 +86,7 @@ src/client/
   codes.js       ขนาดสำเร็จรูป, การซ่อนบางส่วน (เหลือ 4 ตัวท้าย), ตัวเลือก Barcode
   generator.js   สร้างภาพ QR/Barcode (แบ่งเป็นช่วงไม่ให้ browser ค้าง)
   exporter.js    สร้างไฟล์ .xlsx ด้วย ExcelJS, แยกหลายไฟล์และรวมเป็น .zip (JSZip)
+  filenames.js   ชื่อไฟล์ที่ดาวน์โหลด: ค่าเริ่มต้นวันเวลา, ตั้งเอง, เลขลำดับเมื่อแยกไฟล์, กันชื่อซ้ำ
   pdf-export.js  สร้างไฟล์ .pdf (pdf-lib + ฟอนต์ Anuphan ในเครื่อง)
   export-worker.js  สร้างไฟล์ Excel / .zip เบื้องหลัง (ยกเลิกได้)
   download.js    บันทึกไฟล์ รวมกรณี iPhone/iPad และเปิดจากแอป LINE

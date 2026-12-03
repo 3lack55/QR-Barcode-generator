@@ -35,7 +35,7 @@ Everything happens in the user's browser. Data never leaves the device: no exter
 - Code 128 only encodes printable ASCII: values with Thai text or longer than 80 characters get a QR only, with the reason shown.
 - User picks which pasted column to encode (default: first column with data); other columns can be carried into the export.
 - QR only, barcode only, or both; three sizes; optional text under the barcode; optional masking that keeps the last 4 characters (text under the barcode only, never the encoded data).
-- Export columns: order | value (stored as text) | extra columns | QR image | barcode image. No status column. Filename `qr-barcode_YYYY-MM-DD_HHmm.xlsx`. Optionally split into 2–100 files (rows divided evenly in order, named `_partNN-of-NN_rowsA-B.xlsx`) and downloaded together as one `.zip`.
+- Export columns: order | value (stored as text) | extra columns | QR image | barcode image. No status column. File name is editable (default `qr-barcode_YYYY-MM-DD_HHmm`; characters invalid in file names become spaces). Optionally split into 2–100 files (rows divided evenly in order) and downloaded together as one `.zip` named after the main name; parts default to the main name plus a number (`name_01.xlsx`), or each part can be named individually (blank = numbered default, duplicates get ` (2)`).
 - Generation runs in batches of 1,000 with progress and cancellation. Eligible rows are exported into one workbook. The results display up to 500 rows per desktop page and 15 cards per mobile page.
 - Privacy: never log or transmit the data.
 

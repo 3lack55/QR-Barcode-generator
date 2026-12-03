@@ -2917,6 +2917,106 @@ html:has(.generation-dialog[open], .export-dialog[open]) {
   }
 }
 
+.export-dialog__names {
+  display: grid;
+  gap: 6px;
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: var(--r-lg);
+  background: var(--bg);
+}
+
+.export-dialog__names > label {
+  font-weight: 600;
+}
+
+.export-dialog__name-field {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--r);
+  background: var(--sheet);
+  box-shadow: var(--shadow-xs);
+}
+
+.export-dialog__name-field:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.export-dialog__name-field input,
+.export-dialog__part-names input {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  padding: 6px 10px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.9375rem;
+}
+
+.export-dialog__name-field input:focus-visible {
+  outline: none;
+}
+
+.export-dialog__ext {
+  flex: none;
+  padding-inline: 4px 10px;
+  color: var(--ink-3);
+  font-family: var(--font-num);
+  font-size: 0.875rem;
+}
+
+.export-dialog small#export-file-name-hint {
+  overflow-wrap: anywhere;
+}
+
+.export-dialog__custom {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.export-dialog__custom input {
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.export-dialog__part-names {
+  display: grid;
+  gap: 8px;
+  max-height: min(240px, 35dvh);
+  margin: 0;
+  padding: 2px;
+  overflow: auto;
+  list-style: none;
+  overscroll-behavior: contain;
+}
+
+.export-dialog__part-names label {
+  display: grid;
+  gap: 2px;
+  color: var(--ink-2);
+  font-size: 0.8125rem;
+}
+
+.export-dialog__part-names input {
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--r);
+  background: var(--sheet);
+}
+
+.export-dialog__part-names input::placeholder {
+  color: var(--ink-3);
+}
+
 .export-dialog__actions {
   display: flex;
   flex-wrap: wrap;

@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import ExcelJS from 'exceljs';
 import JSZip from 'jszip';
 import { PNG } from 'pngjs';
-import { exportRows, buildWorkbook, workbookBlob, exportFileName, splitRows, partFileName, zipFileName, zipBlob } from '../src/client/exporter.js';
+import { exportRows, buildWorkbook, workbookBlob, exportFileName, splitRows, zipFileName, zipBlob } from '../src/client/exporter.js';
 
 const A = '1101700230708';
 const B = '1234567890121';
@@ -190,11 +190,8 @@ describe('splitting into several files', () => {
     expect(splitRows(rows, NaN)).toEqual([rows]);
   });
 
-  it('names part files so they sort correctly and shows the row range', () => {
-    const d = new Date(2026, 11, 3, 10, 41);
-    expect(partFileName(d, 0, 12, 1, 500)).toBe('qr-barcode_2026-12-03_1041_part01-of-12_rows1-500.xlsx');
-    expect(partFileName(d, 11, 12, 5501, 6000)).toBe('qr-barcode_2026-12-03_1041_part12-of-12_rows5501-6000.xlsx');
-    expect(zipFileName(d)).toBe('qr-barcode_2026-12-03_1041.zip');
+  it('names the default zip after the export time', () => {
+    expect(zipFileName(new Date(2026, 11, 3, 10, 41))).toBe('qr-barcode_2026-12-03_1041.zip');
   });
 
   it('packs several workbooks into one zip that opens back to the same files', async () => {

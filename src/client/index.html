@@ -492,6 +492,20 @@
             </button>
           </div>
         </div>
+        <div class="export-dialog__names">
+          <label for="export-file-name">ชื่อไฟล์</label>
+          <div class="export-dialog__name-field">
+            <input type="text" id="export-file-name" maxlength="100" autocomplete="off" spellcheck="false"
+              aria-describedby="export-file-name-hint" />
+            <span class="export-dialog__ext" id="export-file-ext" aria-hidden="true">.xlsx</span>
+          </div>
+          <small id="export-file-name-hint" aria-live="polite"></small>
+          <label class="export-dialog__custom" id="wrap-custom-names" hidden>
+            <input type="checkbox" id="custom-names" aria-controls="part-names" />
+            <span>ตั้งชื่อแต่ละไฟล์เอง</span>
+          </label>
+          <ol class="export-dialog__part-names" id="part-names" aria-label="ชื่อแต่ละไฟล์" hidden></ol>
+        </div>
         <div class="export-dialog__actions">
           <button type="button" class="btn btn--secondary" id="export-options-cancel">ยกเลิก</button>
           <button type="submit" class="btn btn--primary" id="export-submit">ดาวน์โหลด Excel</button>

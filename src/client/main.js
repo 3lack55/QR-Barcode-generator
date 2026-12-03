@@ -11,6 +11,7 @@ import InputWorker from './input-worker.js?worker&inline';
 import { inAppBrowser, externalBrowserUrl, shareableExportFile, exportDownloadUrl, startExportDownload } from './download.js';
 import { problemsTsv } from './report.js';
 import { readImportFile, rowsToTsv } from './importer.js';
+import { defaultBaseName, exportNames, splitSizes } from './filenames.js';
 
 const GENERATION_CHUNK_SIZE = 1000;
 const LARGE_BATCH_ROWS = 5000;
@@ -110,6 +111,12 @@ const el = {
   splitIncrease: $('split-increase'),
   wrapSplitCount: $('wrap-split-count'),
   splitCountHint: $('split-count-hint'),
+  exportFileName: $('export-file-name'),
+  exportFileExt: $('export-file-ext'),
+  exportFileNameHint: $('export-file-name-hint'),
+  wrapCustomNames: $('wrap-custom-names'),
+  customNames: $('custom-names'),
+  partNames: $('part-names'),
   settingsSave: $('settings-done'),
   generationDialog: $('generation-dialog'),
   generationTitle: $('generation-title'),
@@ -477,17 +484,77 @@ function normalizeSplitCount(value, limit = MAX_EXPORT_FILES) {
   return Math.min(limit, Math.max(2, Math.floor(Number(value)) || 2));
 }
 
+// ชื่อที่ตั้งเองรายไฟล์ (เก็บไว้แม้ลดจำนวนไฟล์ลงแล้วเพิ่มกลับ จนกว่าจะปิดหน้าต่าง)
+let partNameValues = [];
+
+function syncPartNames() {
+  for (const input of el.partNames.querySelectorAll('input')) partNameValues[Number(input.dataset.index)] = input.value;
+}
+
+function selectedExportParts() {
+  return el.split.checked && !el.split.disabled ? normalizeSplitCount(el.splitCount.value, Number(el.splitCount.max)) : 1;
+}
+
+function customPartNames(parts) {
+  return parts > 1 && el.customNames.checked ? partNameValues.slice(0, parts) : [];
+}
+
+/** ช่องตั้งชื่อรายไฟล์: เพิ่ม/ลดเท่าจำนวนไฟล์ โดยไม่สร้างช่องเดิมใหม่ (ไม่ให้เคอร์เซอร์หลุดตอนพิมพ์) */
+function renderPartNames(parts, defaults) {
+  const sizes = splitSizes(exportCount(), parts);
+  while (el.partNames.children.length > parts) el.partNames.lastElementChild.remove();
+  while (el.partNames.children.length < parts) {
+    const i = el.partNames.children.length;
+    const item = document.createElement('li');
+    const label = document.createElement('label');
+    const caption = document.createElement('span');
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.maxLength = 100;
+    input.autocomplete = 'off';
+    input.spellcheck = false;
+    input.dataset.index = String(i);
+    input.value = partNameValues[i] ?? '';
+    label.append(caption, input);
+    item.append(label);
+    el.partNames.append(item);
+  }
+  [...el.partNames.children].forEach((item, i) => {
+    item.querySelector('span').textContent = `ไฟล์ ${fmt(i + 1)} · ${fmt(sizes[i])} แถว`;
+    item.querySelector('input').placeholder = defaults[i].replace(/.xlsx$/, '');
+  });
+}
+
 function renderExportOptions() {
   const split = el.split.checked;
+  const pdf = el.exportPdf.checked;
   el.wrapSplitCount.hidden = !split;
   el.splitCount.disabled = !split;
-  el.exportSubmit.textContent = el.exportPdf.checked ? 'ดาวน์โหลด PDF' : (split ? 'ดาวน์โหลด ZIP' : 'ดาวน์โหลด Excel');
+  el.exportSubmit.textContent = pdf ? 'ดาวน์โหลด PDF' : (split ? 'ดาวน์โหลด ZIP' : 'ดาวน์โหลด Excel');
   if (split) {
     const limit = Number(el.splitCount.max);
     const parts = normalizeSplitCount(el.splitCount.value, limit);
     el.splitDecrease.setAttribute('aria-disabled', String(parts <= Number(el.splitCount.min)));
     el.splitIncrease.setAttribute('aria-disabled', String(parts >= limit));
     el.splitCountHint.textContent = `ไฟล์ละประมาณ ${fmt(Math.ceil(exportCount() / parts))} แถว`;
+  }
+
+  syncPartNames();
+  const parts = selectedExportParts();
+  const ext = pdf ? 'pdf' : 'xlsx';
+  const base = el.exportFileName.value;
+  el.exportFileExt.textContent = parts > 1 ? '.zip' : `.${ext}`;
+  el.wrapCustomNames.hidden = parts < 2;
+  const custom = parts > 1 && el.customNames.checked;
+  el.partNames.hidden = !custom;
+  const names = exportNames({ base, custom: customPartNames(parts), count: parts, ext });
+  if (custom) renderPartNames(parts, exportNames({ base, count: parts, ext }).files);
+  if (parts < 2) {
+    el.exportFileNameHint.textContent = `จะได้ไฟล์ ${names.files[0]}`;
+  } else if (custom) {
+    el.exportFileNameHint.textContent = `จะได้ ${names.archive} · ช่องที่เว้นว่างใช้ชื่อนี้ตามด้วยเลขลำดับ`;
+  } else {
+    el.exportFileNameHint.textContent = `จะได้ ${names.archive} ข้างในเป็น ${names.files[0]} ถึง ${names.files.at(-1)}`;
   }
 }
 
@@ -507,6 +574,12 @@ function openExportOptions() {
   el.exportPdf.checked = preferPdf;
   el.splitCount.max = String(Math.max(2, limit));
   el.splitCount.value = String(normalizeSplitCount(exportPreference.splitCount, Number(el.splitCount.max)));
+  const base = defaultBaseName();
+  el.exportFileName.value = base;
+  el.exportFileName.placeholder = base;
+  el.customNames.checked = false;
+  partNameValues = [];
+  el.partNames.replaceChildren();
   renderExportOptions();
   el.exportDialog.showModal();
   el.exportForm.querySelector('input[name="export-format"]:checked').focus({ preventScroll: true });
@@ -592,7 +665,7 @@ function showReadyExport(data, format, sourceText) {
   }
 }
 
-function download(parts, format) {
+function download(parts, format, names = {}) {
   if (inputLoading || inputFailed || !state.codes || state.job || state.exportWorker) return;
   const s = state.codesFor;
   const sourceText = el.paste.value;
@@ -641,6 +714,7 @@ function download(parts, format) {
       exportData,
       parts,
       format,
+      names,
       options: { extraHeaders, valueHeader, hasQr: hasMaps || s.type !== 'barcode', hasBarcode: hasNormalCodes && s.type !== 'qr' },
     });
     renderGenerate();
@@ -1409,8 +1483,11 @@ el.exportForm.addEventListener('submit', (e) => {
     };
     saveSettings();
   }
+  syncPartNames();
+  const parts = format === 'pdf' ? 1 : selectedExportParts();
+  const names = { base: el.exportFileName.value, custom: customPartNames(parts) };
   el.exportDialog.close();
-  download(split ? exportPreference.splitCount : 1, format);
+  download(parts, format, names);
 });
 $('export-options-cancel').addEventListener('click', () => el.exportDialog.close());
 el.exportCopyInput.addEventListener('click', async () => {
