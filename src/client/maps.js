@@ -239,12 +239,14 @@ export function detectMapRows(rows, valueColumn, source) {
 
 export function validateMappedRows(rows, valueColumn, detected, isEnabled) {
   const sources = rows.map((row, i) => {
-    const map = isEnabled(i) ? detected[i] : null;
-    return map ? (map.link ?? '') : row[valueColumn];
+    const map = detected[i];
+    if (map && isEnabled(i)) return map.link ?? '';
+    return map?.coordinates ?? row[valueColumn];
   });
   return validateValues(sources).map((result, i) => {
-    const map = isEnabled(i) ? detected[i] : null;
+    const map = detected[i];
     if (!map) return result;
+    if (!isEnabled(i)) return map.link ? { ...result, raw: map.raw, coordinateText: true } : result;
     if (!map.link) return { ...result, raw: map.raw, status: STATUS.INVALID_COORDINATES };
     return { ...result, raw: map.raw, coordinates: map.coordinates };
   });

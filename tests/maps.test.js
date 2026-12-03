@@ -142,4 +142,12 @@ describe('Google Maps coordinates', () => {
       STATUS.INVALID_COORDINATES, STATUS.VALID, STATUS.VALID, STATUS.VALID, STATUS.INVALID_COORDINATES,
     ]);
   });
+
+  it('keeps both coordinates as plain text when turning links off', () => {
+    const input = [['WH-01', '14.58', '102.11'], ['WH-02', 'geo:13.5,100.5', ''], ['WH-03', '', '']];
+    const detected = detectMapRows(input, 0, { column: 1, longitude: 2 });
+    const rows = validateMappedRows(input, 0, detected, () => false);
+    expect(rows.map(({ value }) => value)).toEqual(['14.58,102.11', '13.5,100.5', 'WH-03']);
+    expect(rows.map(({ coordinateText }) => coordinateText)).toEqual([true, true, undefined]);
+  });
 });

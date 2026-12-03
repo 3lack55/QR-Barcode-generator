@@ -44,8 +44,10 @@ const el = {
   options: $('options'),
   fieldColumn: $('field-column'),
   column: $('id-column'),
+  mapActions: $('map-actions'),
   mapMode: $('btn-map-mode'),
   mapModeCount: $('map-mode-count'),
+  mapText: $('btn-map-text'),
   mapColumns: $('map-columns'),
   mapLatitude: $('map-latitude'),
   longitude: $('map-longitude'),
@@ -166,7 +168,7 @@ function setInputLoading(loading) {
   el.inputProgress.hidden = !loading;
   el.pasteBox.classList.toggle('is-checking', loading);
   el.result.setAttribute('aria-busy', String(loading));
-  for (const control of [el.result, el.resultActions, el.options, el.wrapHasHeader, el.mapColumns, el.mapMode, $('btn-find'), $('btn-trim')]) {
+  for (const control of [el.result, el.resultActions, el.options, el.wrapHasHeader, el.mapColumns, el.mapActions, $('btn-find'), $('btn-trim')]) {
     control.inert = loading || inputFailed;
   }
   if (loading) {
@@ -394,6 +396,7 @@ function targets() {
 
 function renderGenerate() {
   if (inputLoading || inputFailed) {
+    el.mapActions.hidden = true;
     el.topbarAction.hidden = false;
     el.generate.hidden = false;
     el.generate.disabled = true;
@@ -426,9 +429,9 @@ function renderGenerate() {
   el.generate.setAttribute('aria-busy', String(busy));
   el.download.setAttribute('aria-busy', String(busy));
   const { total, enabled } = mapSelection();
-  el.mapMode.disabled = total === 0;
+  el.mapActions.hidden = total === 0;
   el.mapMode.setAttribute('aria-pressed', enabled === 0 ? 'false' : (enabled === total ? 'true' : 'mixed'));
-  el.mapMode.title = total ? (enabled === total ? 'ปิด QR แผนที่ทั้งหมด' : 'เปิด QR แผนที่ทั้งหมด') : 'ยังไม่พบพิกัด';
+  el.mapText.setAttribute('aria-pressed', String(enabled === 0));
   el.mapModeCount.textContent = total ? `${fmt(enabled)}/${fmt(total)}` : '';
   const typeLabel = { both: 'QR + Barcode', qr: 'QR', barcode: 'Barcode' }[s.type];
   const downloadRows = ready ? exportCount() : s.skipProblems ? n : state.results.length;
@@ -450,7 +453,9 @@ function extraColumns() {
 }
 
 function exportExtraColumns() {
-  return state.results.some((row) => row.coordinates) ? (state.table[0] || []).map((_, c) => c) : extraColumns();
+  return state.results.some((row) => row.coordinates || row.coordinateText)
+    ? (state.table[0] || []).map((_, c) => c)
+    : extraColumns();
 }
 
 function exportCount() {
@@ -548,8 +553,12 @@ function download(parts) {
   };
   const extraHeaders = extraCols.map((c) => columnName(c) || `คอลัมน์ ${colLetter(c)}`);
   const hasMaps = state.results.some((r, i) => r.coordinates && state.codes.has(i));
-  const hasNormalCodes = state.results.some((r, i) => !r.coordinates && state.codes.has(i));
-  const valueHeader = hasMaps ? (hasNormalCodes ? 'ข้อมูล / ลิงก์ Google Maps' : 'ลิงก์ Google Maps') : columnName(state.col);
+  const hasCoordinateText = state.results.some((r, i) => r.coordinateText && state.codes.has(i));
+  const hasOrdinaryData = state.results.some((r, i) => !r.coordinates && !r.coordinateText && state.codes.has(i));
+  const hasNormalCodes = hasCoordinateText || hasOrdinaryData;
+  let valueHeader = columnName(state.col);
+  if (hasMaps) valueHeader = hasNormalCodes ? 'ข้อมูล / ลิงก์ Google Maps' : 'ลิงก์ Google Maps';
+  else if (hasCoordinateText) valueHeader = hasOrdinaryData ? 'ข้อมูล / พิกัด' : 'พิกัด';
   const moveFocus = document.activeElement === el.download;
   el.exportOpenBrowser.hidden = true;
   el.exportToast.hidden = false;
@@ -715,7 +724,6 @@ function renderOptions() {
   el.fieldColumn.hidden = width === 0;
   el.column.disabled = width < 2;
   el.hasHeader.checked = state.hasHeader;
-  el.mapMode.hidden = width === 0;
   el.mapColumns.hidden = width < 2;
 
   const head = state.table[0] || [];
@@ -774,7 +782,7 @@ function rowHtml(r, index, source, extraCols, wantBarcode) {
   const enabled = hasMap && isMapEnabled(index);
   const mapButton = hasMap ? `<button type="button" class="btn map-row-toggle" data-map-index="${index}"
     aria-label="QR แผนที่ของแถว ${index + 1}" aria-pressed="${enabled}"
-    title="${enabled ? 'ปิด QR แผนที่ของแถวนี้' : 'เปิด QR แผนที่ของแถวนี้'}">${ICONS['map-pin']}</button>` : '';
+    title="${enabled ? 'ใช้พิกัดเป็นข้อความในแถวนี้' : 'ทำเป็นลิงก์แผนที่ในแถวนี้'}">${ICONS['map-pin']}</button>` : '';
   const qrOnly = wantBarcode && !r.coordinates && (ok || r.status === STATUS.DUPLICATE) ? barcodeNote(r.barcode) : '';
   const compactStatus = ok && !d.detail && !qrOnly && !hasMap;
   const value = hasMap ? `<div class="mapped-value">${mapButton}${valueHtml(r)}</div>` : valueHtml(r);
@@ -877,8 +885,7 @@ function render({ animateIntro = true } = {}) {
   el.workbench.classList.toggle('is-intro', showIntro);
   const importContainer = showIntro ? el.emptyImport : el.pasteTools;
   if (el.importBtn.parentElement !== importContainer) {
-    if (showIntro) importContainer.prepend(el.importBtn);
-    else el.mapMode.after(el.importBtn);
+    importContainer.prepend(el.importBtn);
   }
   el.paste.classList.toggle('has-data', has);
   showResults(has);
@@ -1049,17 +1056,20 @@ function refreshInputResults() {
   readInput();
 }
 
-el.mapMode.addEventListener('click', () => {
+function setMapLinkMode(makeLinks) {
   if (inputTimer !== null) readInput();
   if (inputLoading || inputFailed) return;
   const { total, enabled } = mapSelection();
-  if (!total) return;
-  state.mapsEnabled = enabled < total;
+  if (!total || enabled === (makeLinks ? total : 0)) return;
+  state.mapsEnabled = makeLinks;
   state.mapOverrides.clear();
   applyMapSelection();
   render();
   renderGutter();
-});
+}
+
+el.mapMode.addEventListener('click', () => setMapLinkMode(true));
+el.mapText.addEventListener('click', () => setMapLinkMode(false));
 
 el.column.addEventListener('change', () => {
   state.col = Number(el.column.value);

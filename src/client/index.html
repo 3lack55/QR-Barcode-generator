@@ -111,12 +111,6 @@
                 </div>
                 <div class="paste-tools" id="paste-tools">
                   <input type="file" id="file-input" accept=".xlsx,.xlsm,.csv,.txt,.tsv" hidden />
-                  <button type="button" class="btn btn--secondary btn--sm map-mode" id="btn-map-mode"
-                    aria-label="QR แผนที่ทั้งหมด" aria-describedby="map-mode-count" aria-pressed="false" hidden>
-                    <span class="icon" data-icon="map-pin" aria-hidden="true"></span>
-                    <span>QR แผนที่</span>
-                    <span class="map-mode__count" id="map-mode-count"></span>
-                  </button>
                   <button
                     type="button"
                     class="btn btn--tool btn--icon-only"
@@ -157,6 +151,17 @@
                     <span class="icon" data-icon="trash"></span>
                   </button>
                 </div>
+              </div>
+
+              <div class="map-actions" id="map-actions" role="group" aria-label="รูปแบบรหัสสำหรับพิกัด" hidden>
+                <button type="button" class="btn btn--secondary btn--sm map-mode" id="btn-map-mode"
+                  aria-label="QR แผนที่ ทำเป็นลิงก์ทั้งหมด" aria-describedby="map-mode-count" aria-pressed="false">
+                  <span class="icon" data-icon="map-pin" aria-hidden="true"></span>
+                  <span>QR แผนที่</span>
+                  <span class="map-mode__count" id="map-mode-count"></span>
+                </button>
+                <button type="button" class="btn btn--secondary btn--sm map-text" id="btn-map-text"
+                  aria-label="ไม่ทำเป็นลิงก์ทั้งหมด" aria-pressed="false">ไม่ทำเป็นลิงก์</button>
               </div>
 
               <details class="map-columns" id="map-columns" hidden>
