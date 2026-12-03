@@ -2,6 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
+import { runInNewContext } from 'node:vm';
 import { cspPlugin, CSP } from '../scripts/csp-plugin.js';
 
 const read = (p) => readFileSync(path.resolve(p), 'utf8');
@@ -40,6 +41,24 @@ describe('server code (Code.js)', () => {
 
   it('refuses to be framed by other sites', () => {
     expect(code).toContain('XFrameOptionsMode.DEFAULT');
+  });
+
+  it('provides the public deployment URL even when the app runs in an Apps Script iframe', () => {
+    let html = '<html lang="th"><head></head><body></body></html>';
+    const page = {
+      setTitle() { return this; },
+      addMetaTag() { return this; },
+      setXFrameOptionsMode() { return this; },
+      getContent: () => html,
+      setContent: (value) => { html = value; },
+    };
+    const deployment = 'https://script.google.com/macros/s/AKfy-example/exec';
+    const app = runInNewContext(`${code}\ndoGet()`, {
+      HtmlService: { createHtmlOutputFromFile: () => page, XFrameOptionsMode: { DEFAULT: 0 } },
+      ScriptApp: { getService: () => ({ getUrl: () => deployment }) },
+    });
+    expect(app).toBe(page);
+    expect(html).toContain(`<html lang="th" data-app-url="${deployment}">`);
   });
 });
 

@@ -4,8 +4,15 @@
  * QR, Barcode และไฟล์ Excel ถูกสร้างใน browser ของผู้ใช้ทั้งหมด
  */
 function doGet() {
-  return HtmlService.createHtmlOutputFromFile('index')
+  const page = HtmlService.createHtmlOutputFromFile('index')
     .setTitle('QR & Barcode Generator') // ตอน build จะถูกแทนด้วย <title> ใน src/client/index.html
     .addMetaTag('viewport', 'width=device-width, initial-scale=1')
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.DEFAULT);
+  // The public deployment URL is used to reopen the app outside LINE's internal browser.
+  const url = ScriptApp.getService().getUrl();
+  if (url) {
+    const escaped = url.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+    page.setContent(page.getContent().replace('<html lang="th">', `<html lang="th" data-app-url="${escaped}">`));
+  }
+  return page;
 }

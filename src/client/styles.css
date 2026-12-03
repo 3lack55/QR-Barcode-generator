@@ -2896,6 +2896,16 @@ html:has(.generation-dialog[open], .export-dialog[open]) {
   text-decoration: none;
 }
 
+.export-toast:has(#export-open-browser:not([hidden])) {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  row-gap: 8px;
+}
+
+.export-toast:has(#export-open-browser:not([hidden])) .export-toast__body {
+  flex-basis: 100%;
+}
+
 .generation-dialog__batch {
   margin: 8px 0 0;
   color: var(--ink-2);

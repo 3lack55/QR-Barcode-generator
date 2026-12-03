@@ -6,8 +6,7 @@ import { PRESETS, selectTargets } from './codes.js';
 import { mapColumnsFromHeader, validateMapRows } from './maps.js';
 import { generateAll } from './generator.js';
 import ExportWorker from './export-worker.js?worker&inline';
-import { prepareExportDownload, clearExportDownload } from './download.js';
-import { saveAs } from 'file-saver';
+import { isLineIosBrowser, lineExternalBrowserUrl, startExportDownload } from './download.js';
 import { problemsTsv } from './report.js';
 import { readImportFile, rowsToTsv } from './importer.js';
 
@@ -76,7 +75,7 @@ const el = {
   exportPercent: $('export-percent'),
   exportProgress: $('export-progress'),
   exportProgressFill: $('export-progress-fill'),
-  exportSave: $('export-save'),
+  exportOpenBrowser: $('export-open-browser'),
   exportAction: $('export-action'),
   wrapIncludeExtra: $('wrap-include-extra'),
   includeExtra: $('include-extra'),
@@ -337,6 +336,10 @@ function renderExportOptions() {
 function openExportOptions() {
   if (inputTimer !== null) readInput();
   if (!state.codes || state.job || state.exportWorker || el.importBtn.disabled || el.exportDialog.open) return;
+  if (isLineIosBrowser()) {
+    showLineDownloadHelp();
+    return;
+  }
 
   const rows = exportCount();
   const limit = Math.min(MAX_EXPORT_FILES, rows);
@@ -377,6 +380,18 @@ function finishExport(message) {
   renderGenerate();
 }
 
+function showLineDownloadHelp() {
+  const url = [document.documentElement.dataset.appUrl, document.referrer, location.href]
+    .map(lineExternalBrowserUrl).find(Boolean);
+  el.exportOpenBrowser.hidden = !url;
+  if (url) el.exportOpenBrowser.href = url;
+  el.exportToast.hidden = false;
+  finishExport(url
+    ? 'คัดลอกข้อมูลไว้ก่อน แล้วเปิดในเบราว์เซอร์เพื่อดาวน์โหลด หากปุ่มไม่เปิด ให้ใช้เมนู ⋯ ของ LINE'
+    : 'คัดลอกข้อมูลไว้ก่อน แล้วใช้เมนู ⋯ ของ LINE เพื่อเปิดใน Safari และดาวน์โหลด');
+  (url ? el.exportOpenBrowser : el.exportAction).focus({ preventScroll: true });
+}
+
 function download(parts) {
   if (!state.codes || state.job || state.exportWorker) return;
   const s = state.codesFor;
@@ -392,7 +407,7 @@ function download(parts) {
   const extraHeaders = extraCols.map((c) => columnName(c) || `คอลัมน์ ${colLetter(c)}`);
   const valueHeader = state.mapMode ? 'ลิงก์ Google Maps' : columnName(state.col);
   const moveFocus = document.activeElement === el.download;
-  clearExportDownload(el.exportSave);
+  el.exportOpenBrowser.hidden = true;
   el.exportToast.hidden = false;
   el.exportPercent.hidden = false;
   el.exportProgress.hidden = false;
@@ -409,13 +424,8 @@ function download(parts) {
       } else if (data.type === 'complete') {
         try {
           const label = data.parts > 1 ? `ZIP (${fmt(data.parts)} ไฟล์, ${fmt(data.count)} แถว)` : `Excel (${fmt(data.count)} แถว)`;
-          if (prepareExportDownload(el.exportSave, data.blob, data.name)) {
-            finishExport(`ไฟล์ ${label} พร้อมบันทึกแล้ว`);
-            if (document.activeElement === el.exportAction) el.exportSave.focus({ preventScroll: true });
-          } else {
-            saveAs(data.blob, data.name);
-            finishExport(`ดาวน์โหลดไฟล์ ${label} แล้ว`);
-          }
+          startExportDownload(data.blob, data.name);
+          finishExport(`เริ่มดาวน์โหลด ${label} แล้ว`);
         } catch {
           finishExport(errorMessage);
         }
@@ -1128,7 +1138,6 @@ el.exportAction.addEventListener('click', () => {
   if (state.exportWorker) {
     finishExport('ยกเลิกการสร้างไฟล์ Excel แล้ว');
   } else {
-    clearExportDownload(el.exportSave);
     el.exportToast.hidden = true;
     const nextFocus = el.download.hidden ? $('btn-settings') : el.download;
     nextFocus.focus({ preventScroll: true });

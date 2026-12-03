@@ -155,8 +155,35 @@ export async function buildWorkbook(rows, { extraHeaders, valueHeader, hasQr, ha
   return wb;
 }
 
+function fixPictureDimensions(xml) {
+  // ExcelJS 4.x emits a zero-size picture transform, which can make the image invisible in Quick Look.
+  return xml.replace(/(<xdr:oneCellAnchor\b[^>]*>)([\s\S]*?)(<\/xdr:oneCellAnchor>)/g, (anchor, open, body, close) => {
+    const dimensions = body.match(/<xdr:ext (cx="[1-9]\d*" cy="[1-9]\d*")\s*\/>/)?.[1];
+    if (!dimensions || !body.includes('<a:ext cx="0" cy="0"/>')) return anchor;
+    const picture = body.replace('<a:ext cx="0" cy="0"/>', `<a:ext ${dimensions}/>`);
+    // editAs is a two-cell anchor attribute; a one-cell anchor already moves with its cell.
+    return open.replace(/\seditAs="oneCell"/, '') + picture + close;
+  });
+}
+
 /** สร้างไฟล์แล้วคืนเป็น Blob */
 export async function workbookBlob(wb) {
-  const buf = await wb.xlsx.writeBuffer();
-  return new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  const mimeType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+  const buffer = await wb.xlsx.writeBuffer();
+  if (!wb.worksheets.some((sheet) => sheet.getImages().length)) return new Blob([buffer], { type: mimeType });
+
+  const zip = await JSZip.loadAsync(buffer);
+  let changed = false;
+  for (const drawing of zip.file(/^xl\/drawings\/drawing\d+\.xml$/)) {
+    const original = await drawing.async('string');
+    const fixed = fixPictureDimensions(original);
+    if (original !== fixed) {
+      zip.file(drawing.name, fixed);
+      changed = true;
+    }
+  }
+  // Reuse the existing DEFLATE streams for all unchanged workbook entries.
+  return changed
+    ? zip.generateAsync({ type: 'blob', compression: 'DEFLATE', mimeType })
+    : new Blob([buffer], { type: mimeType });
 }

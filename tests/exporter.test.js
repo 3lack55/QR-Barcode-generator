@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import ExcelJS from 'exceljs';
+import JSZip from 'jszip';
 import { PNG } from 'pngjs';
-import { exportRows, buildWorkbook, exportFileName, splitRows, partFileName, zipFileName, zipBlob } from '../src/client/exporter.js';
+import { exportRows, buildWorkbook, workbookBlob, exportFileName, splitRows, partFileName, zipFileName, zipBlob } from '../src/client/exporter.js';
 
 const A = '1101700230708';
 const B = '1234567890121';
@@ -60,7 +61,7 @@ describe('buildWorkbook', () => {
   async function roundTrip(opts) {
     const rows = exportRows({ results, source, extraCols: [0, 1], codes, skipProblems: false, includeExtra: true });
     const wb = await buildWorkbook(rows, { extraHeaders: ['ชื่อ', 'นามสกุล'], valueHeader: 'รหัส', hasQr: true, hasBarcode: true, ...opts });
-    const buf = await wb.xlsx.writeBuffer();
+    const buf = await (await workbookBlob(wb)).arrayBuffer();
     const back = new ExcelJS.Workbook();
     await back.xlsx.load(buf);
     return back.worksheets[0];
@@ -127,6 +128,27 @@ describe('buildWorkbook', () => {
     const ws = await roundTrip();
     expect(ws.views[0]).toMatchObject({ state: 'frozen', ySplit: 1 });
   });
+
+  it('writes the actual QR and Barcode dimensions into the exported picture transforms', async () => {
+    const rows = exportRows({ results, source, extraCols: [], codes, skipProblems: true, includeExtra: false });
+    const wb = await buildWorkbook(rows, { extraHeaders: [], hasQr: true, hasBarcode: true });
+    const file = await workbookBlob(wb);
+    expect(file.type).toBe('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    const zip = await JSZip.loadAsync(await file.arrayBuffer());
+    const drawing = await zip.file('xl/drawings/drawing1.xml').async('string');
+    const anchors = [...drawing.matchAll(/<xdr:oneCellAnchor>(.*?)<\/xdr:oneCellAnchor>/g)];
+    expect(anchors).toHaveLength(4);
+    for (const [index, [, anchor]] of anchors.entries()) {
+      const img = index % 2 === 0 ? QR : BC;
+      const size = `cx="${img.w * 9525}" cy="${img.h * 9525}"`;
+      expect(anchor).toContain(`<xdr:ext ${size}/>`);
+      expect(anchor).toContain(`<a:ext ${size}/></a:xfrm>`);
+    }
+    expect(drawing).not.toContain('<a:ext cx="0" cy="0"/>');
+    for (const [index, image] of [QR, BC].entries()) {
+      expect(await zip.file(`xl/media/image${index + 1}.png`).async('base64')).toBe(image.url.split(',')[1]);
+    }
+  });
 });
 
 it('exports all 2,500 rows and their codes into one workbook', async () => {
@@ -171,7 +193,6 @@ describe('splitting into several files', () => {
       { name: 'b.xlsx', blob: new Blob([new Uint8Array([4, 5])]) },
     ];
     const zip = await zipBlob(files);
-    const JSZip = (await import('jszip')).default;
     const back = await JSZip.loadAsync(await zip.arrayBuffer());
     expect(Object.keys(back.files).sort()).toEqual(['a.xlsx', 'b.xlsx']);
     expect([...(await back.file('b.xlsx').async('uint8array'))]).toEqual([4, 5]);
