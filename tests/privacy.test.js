@@ -70,8 +70,11 @@ describe('Content-Security-Policy injected at build', () => {
 describe('Apps Script manifest', () => {
   const manifest = JSON.parse(read('src/server/appsscript.json'));
 
-  it('requires sign-in (no anonymous access)', () => {
-    expect(manifest.webapp.access).not.toBe('ANYONE_ANONYMOUS');
+  // เปิดให้ใครมีลิงก์ก็ใช้ได้โดยไม่ต้อง login (เจ้าของตัดสินใจ 2026-12-03)
+  // ปลอดภัยเพราะรันในชื่อผู้ deploy, ไม่ขอสิทธิ์ใด ๆ และ server ไม่รับ/เก็บข้อมูล
+  it('is open to anyone with the link, without Google sign-in', () => {
+    expect(manifest.webapp.access).toBe('ANYONE_ANONYMOUS');
+    expect(manifest.webapp.executeAs).toBe('USER_DEPLOYING');
   });
 
   it('requests no extra OAuth scopes', () => {

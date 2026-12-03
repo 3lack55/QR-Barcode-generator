@@ -40,10 +40,12 @@ URL ของ Web App: `https://script.google.com/macros/s/<deploymentId>/exec`
 
 | ค่า | ตั้งไว้ | ความหมาย |
 |---|---|---|
-| `access` | `ANYONE` | ทุกคนที่ login บัญชี Google เข้าได้ (ต้อง login ก่อนเสมอ) |
+| `access` | `ANYONE_ANONYMOUS` | ใครมีลิงก์ก็เข้าได้ ไม่ต้อง login บัญชี Google |
 | `executeAs` | `USER_DEPLOYING` | รันในชื่อผู้ deploy ผู้ใช้จึงไม่ต้องกดอนุญาตสิทธิ์ใด ๆ (แอปไม่ขอสิทธิ์อะไรเลย) |
 
-ถ้า deploy จากบัญชี Google Workspace ขององค์กร และต้องการให้เข้าได้เฉพาะคนในองค์กร ให้เปลี่ยน `access` เป็น `DOMAIN` แล้ว push และ deploy ใหม่
+สิทธิ์การเข้าใช้ต้องแก้ที่ไฟล์นี้เท่านั้น ถ้าไปเปลี่ยนในหน้า Apps Script บนเว็บ ครั้งถัดไปที่ `npm run push` / `npm run deploy` ค่าจากไฟล์นี้จะทับกลับ
+
+ค่าอื่นที่ใช้ได้: `ANYONE` (ต้อง login บัญชี Google ก่อน), `DOMAIN` (เฉพาะคนในองค์กร Google Workspace ของผู้ deploy) แก้แล้ว push และ deploy ใหม่
 
 ## ความปลอดภัยและ PDPA
 

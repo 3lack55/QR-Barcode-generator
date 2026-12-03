@@ -26,7 +26,7 @@ Everything happens in the user's browser. Data never leaves the device: no exter
 - Input arrives as tab-separated text, often with extra columns and sometimes a header row.
 - Exported files are printed on paper/sticker labels and scanned, scanned from screen, or inserted into other documents/systems.
 - Supports batches above 2,000 rows. Practical batch size depends on the device and generated images.
-- Runs inside Apps Script's iframe; the user must be signed in to a Google account.
+- Runs inside Apps Script's iframe; anyone with the link can open it, no Google sign-in required (`access: ANYONE_ANONYMOUS`).
 
 ## Capabilities and Constraints
 
