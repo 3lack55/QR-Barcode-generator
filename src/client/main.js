@@ -185,16 +185,18 @@ function renderGutter() {
   }
   if (!headerSelection) el.pasteHeaderText.textContent = '';
 
-  const labels = lineLabels(el.paste.value, state.hasHeader);
-  el.gutter.innerHTML = labels
+  let digits = 1;
+  el.gutter.innerHTML = lineLabels(el.paste.value, state.hasHeader)
     .map((label, i) => {
       if (i === headerIdx) return '<span class="g--header">หัว</span>';
       if (!label) return '<span></span>';
+      digits = label.length;
       const status = state.results[Number(label) - 1]?.status;
       const cls = status && status !== STATUS.VALID ? ` class="g--${status}"` : '';
       return `<span${cls}>${label}</span>`;
     })
     .join('');
+  el.gutter.style.setProperty('--gutter-digits', digits);
   el.gutter.scrollTop = el.paste.scrollTop;
   updatePasteHeaderPreview();
 }

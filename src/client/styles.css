@@ -1189,7 +1189,7 @@ textarea {
 .gutter {
   display: none;
   contain: size;
-  width: 3.3em;
+  inline-size: max(3.3em, calc(var(--gutter-digits, 1) * 1ch + 21px));
   padding: var(--editor-padding-top) 10px 48px 8px;
   overflow: hidden;
   background: var(--bg);
