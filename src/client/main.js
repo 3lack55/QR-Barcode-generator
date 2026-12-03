@@ -432,7 +432,7 @@ function renderGenerate() {
   el.generate.setAttribute('aria-busy', String(busy));
   el.download.setAttribute('aria-busy', String(busy));
   const { total, enabled } = mapSelection();
-  el.mapActions.hidden = total === 0;
+  el.mapActions.hidden = inputTimer !== null || total === 0;
   el.mapMode.setAttribute('aria-pressed', enabled === 0 ? 'false' : (enabled === total ? 'true' : 'mixed'));
   el.mapText.setAttribute('aria-pressed', String(enabled === 0));
   el.mapModeCount.textContent = total ? `${fmt(enabled)}/${fmt(total)}` : '';
@@ -1025,6 +1025,7 @@ function resetInputSource() {
 
 el.paste.addEventListener('input', (e) => {
   clearTimeout(inputTimer);
+  el.mapActions.hidden = true;
   const fromPaste = e.inputType === 'insertFromPaste';
   freshInputPending ||= fromPaste || state.table.length === 0 || Boolean(inputTask?.fresh);
   cancelInputTask();
