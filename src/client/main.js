@@ -772,12 +772,12 @@ function valueHtml(r) {
   return `<span class="value${invalid ? ' value--raw' : ''}" title="${escapeHtml(text)}">${escapeHtml(text)}</span>`;
 }
 
-function codesHtml(index) {
+function codesHtml(index, qrLabel) {
   const c = state.codes.get(index);
   if (!c) return '<td class="ledger__codes" role="cell"><span class="codes-none">ไม่ได้สร้าง</span></td>';
   const bcW = c.barcode && c.barcode.h ? Math.max(88, Math.min(170, Math.round((c.barcode.w * 38) / c.barcode.h))) : 120;
   return `<td class="ledger__codes" role="cell"><button type="button" class="codes" data-index="${index}" aria-label="ดูรหัสของแถว ${index + 1} ขนาดจริง">
-    ${c.qr ? `<span class="codes__preview"><img class="codes__qr" data-kind="qr" width="48" height="48" alt="" /><span>QR</span></span>` : ''}
+    ${c.qr ? `<span class="codes__preview"><img class="codes__qr" data-kind="qr" width="48" height="48" alt="" /><span>${qrLabel}</span></span>` : ''}
     ${c.barcode ? `<span class="codes__preview"><span class="codes__barcode" style="--bc-w:${bcW}px">${c.barcode.svg}</span><span>Barcode</span></span>` : ''}
   </button></td>`;
 }
@@ -799,14 +799,17 @@ function rowHtml(r, index, source, extraCols, wantBarcode) {
   const mapButton = hasMap ? `<button type="button" class="btn map-row-toggle" data-map-index="${index}"
     aria-label="QR แผนที่ของแถว ${index + 1}" aria-pressed="${enabled}"
     title="${enabled ? 'ใช้พิกัดเป็นข้อความในแถวนี้' : 'ทำเป็นลิงก์แผนที่ในแถวนี้'}">${ICONS['map-pin']}</button>` : '';
-  const qrOnly = wantBarcode && !r.coordinates && (ok || r.status === STATUS.DUPLICATE) ? barcodeNote(r.barcode) : '';
+  let qrOnly = '';
+  if (wantBarcode && (ok || r.status === STATUS.DUPLICATE)) {
+    qrOnly = r.coordinates ? 'ลิงก์แผนที่สร้างได้เฉพาะ QR' : barcodeNote(r.barcode);
+  }
   const compactStatus = ok && !d.detail && !qrOnly && !hasMap;
   const value = hasMap ? `<div class="mapped-value">${mapButton}${valueHtml(r)}</div>` : valueHtml(r);
   return `<tr class="row row--${r.status}${ok ? '' : ' row--problem'}" role="row">
     <td class="ledger__no" role="cell">${index + 1}</td>
     <td class="ledger__serial" role="cell">${value}</td>
     ${extraTds}
-    ${state.codes ? codesHtml(index) : ''}
+    ${state.codes ? codesHtml(index, r.coordinates ? 'QR แผนที่' : 'QR') : ''}
     <td class="ledger__stub${compactStatus ? ' ledger__stub--compact' : ''}" role="cell">
       <span class="stub">
         <span class="mark mark--${r.status}">${ICONS[r.status] ?? ICONS.format}</span>
@@ -936,8 +939,17 @@ function render({ animateIntro = true } = {}) {
   }
   el.thCodes.hidden = !state.codes;
 
+  const type = settings().type;
+  const wantBarcode = type !== 'qr';
   const counts = {};
-  for (const r of state.results) counts[r.status] = (counts[r.status] || 0) + 1;
+  let qrOnly = 0;
+  let mapQrOnly = 0;
+  for (const r of state.results) {
+    counts[r.status] = (counts[r.status] || 0) + 1;
+    if (!wantBarcode) continue;
+    if (r.coordinates) mapQrOnly++;
+    else if (r.status === STATUS.VALID && !r.barcode.ok) qrOnly++;
+  }
   const valid = counts[STATUS.VALID] || 0;
   const problem = state.results.length - valid;
   $('count-all').textContent = fmt(state.results.length);
@@ -945,10 +957,6 @@ function render({ animateIntro = true } = {}) {
   $('count-problem').textContent = fmt(problem);
   $('btn-copy-problems').hidden = problem === 0;
 
-  const wantBarcode = settings().type !== 'qr';
-  const qrOnly = wantBarcode
-    ? state.results.filter((r) => r.status === STATUS.VALID && !r.coordinates && !r.barcode.ok).length
-    : 0;
   const order = [STATUS.DUPLICATE, STATUS.INVALID_COORDINATES, STATUS.SCIENTIFIC, STATUS.TOOLONG, STATUS.EMPTY];
   const names = {
     [STATUS.DUPLICATE]: 'ซ้ำ',
@@ -961,7 +969,8 @@ function render({ animateIntro = true } = {}) {
     .filter((s) => counts[s])
     .map((s) => `<span class="tally tally--${s}"><span class="mark mark--${s}">${ICONS[s] ?? ICONS.format}</span>${names[s]} ${fmt(counts[s])}</span>`);
   if (qrOnly) tallies.push(`<span class="tally"><span class="mark mark--info">${ICONS.info}</span>ได้เฉพาะ QR ${fmt(qrOnly)}</span>`);
-  if (!problem && valid && !(settings().type === 'barcode' && qrOnly)) tallies.unshift(`<span class="tally tally--valid"><span class="mark mark--valid">${ICONS.valid}</span>ทุกแถวพร้อมสร้าง</span>`);
+  if (mapQrOnly) tallies.push(`<span class="tally"><span class="mark mark--info">${ICONS.info}</span>ลิงก์แผนที่ ${fmt(mapQrOnly)} แถวสร้างได้เฉพาะ QR</span>`);
+  if (!problem && valid && !(type === 'barcode' && qrOnly)) tallies.unshift(`<span class="tally tally--valid"><span class="mark mark--valid">${ICONS.valid}</span>ทุกแถวพร้อมสร้าง</span>`);
   el.breakdown.innerHTML = tallies.join('');
 
   renderAlerts(counts);
