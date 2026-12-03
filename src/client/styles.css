@@ -651,6 +651,29 @@ textarea {
   min-width: 0;
 }
 
+.map-mode[aria-pressed='true'] {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent-deep);
+}
+
+.map-columns {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 4px 10px;
+  padding: 8px 10px;
+  border-radius: var(--r);
+  background: var(--bg);
+  font-size: 0.875rem;
+}
+
+.map-columns small {
+  grid-column: 1 / -1;
+  color: var(--ink-2);
+  font-size: 0.8125rem;
+}
+
 .col-picker__field select {
   width: 100%;
   min-width: 0;
@@ -755,6 +778,13 @@ textarea {
     justify-content: space-evenly;
     column-gap: 0;
     margin-left: 0;
+  }
+}
+
+@container (max-width: 340px) {
+  .paste-tools .map-mode {
+    order: 1;
+    width: 100%;
   }
 }
 
@@ -1226,6 +1256,7 @@ textarea {
 }
 
 .gutter .g--toolong,
+.gutter .g--invalid-coordinates,
 .gutter .g--checksum,
 .gutter .g--scientific,
 .gutter .g--duplicate,
@@ -1749,6 +1780,7 @@ textarea {
 }
 
 .mark--toolong,
+.mark--invalid-coordinates,
 .mark--checksum,
 .mark--scientific {
   color: var(--danger);
@@ -1871,6 +1903,7 @@ textarea {
 }
 
 .row--toolong .stub__text b,
+.row--invalid-coordinates .stub__text b,
 .row--checksum .stub__text b,
 .row--scientific .stub__text b {
   color: var(--danger);

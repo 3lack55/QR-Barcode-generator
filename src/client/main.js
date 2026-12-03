@@ -3,6 +3,7 @@ import { validateValues, STATUS } from './validator.js';
 import { describeStatus, barcodeNote } from './messages.js';
 import { ICONS, hydrateIcons } from './icons.js';
 import { PRESETS, selectTargets } from './codes.js';
+import { mapColumnsFromHeader, validateMapRows } from './maps.js';
 import { generateAll } from './generator.js';
 import ExportWorker from './export-worker.js?worker&inline';
 import { prepareExportDownload, clearExportDownload } from './download.js';
@@ -38,6 +39,10 @@ const el = {
   options: $('options'),
   fieldColumn: $('field-column'),
   column: $('id-column'),
+  mapMode: $('btn-map-mode'),
+  mapColumns: $('map-columns'),
+  longitude: $('map-longitude'),
+  mapCoordinateExample: $('map-coordinate-example'),
   wrapHasHeader: $('wrap-has-header'),
   hasHeader: $('has-header'),
   empty: $('empty'),
@@ -108,6 +113,9 @@ const state = {
   hasUsedWorkspace: false,
   table: [], // ทุกแถวที่วาง (รวมหัวตาราง)
   col: 0, // คอลัมน์ที่จะสร้างรหัส
+  mapMode: false,
+  longitudeCol: null,
+  normalLayout: null,
   hasHeader: false,
   filter: 'all',
   resultPage: 0,
@@ -143,7 +151,9 @@ function readInput({ fresh = false, layout } = {}) {
   if (fresh || state.col >= width) {
     state.col = layout?.column ?? guessColumn(state.table);
     state.hasHeader = layout?.hasHeader ?? hasHeaderRow(state.table, state.col);
+    if (state.mapMode) selectMapColumns();
   }
+  if (state.longitudeCol !== null && state.longitudeCol >= width) state.longitudeCol = null;
   validate();
   renderOptions();
   render();
@@ -215,8 +225,21 @@ function columnName(c) {
   return (state.hasHeader && state.table[0]?.[c]) || '';
 }
 
+function selectMapColumns() {
+  state.normalLayout = { column: state.col, hasHeader: state.hasHeader };
+  const detected = mapColumnsFromHeader(state.table[0]);
+  state.longitudeCol = detected?.longitude ?? null;
+  if (detected) {
+    state.col = detected.column;
+    state.hasHeader = true;
+  }
+}
+
 function validate() {
-  state.results = validateValues(dataRows().map((r) => r[state.col]));
+  const rows = dataRows();
+  state.results = state.mapMode
+    ? validateMapRows(rows, state.col, state.longitudeCol)
+    : validateValues(rows.map((r) => r[state.col]));
   state.resultPage = 0;
   // ข้อมูลเปลี่ยน → รหัสชุดเดิมใช้ไม่ได้แล้ว
   cancelGeneration();
@@ -230,7 +253,7 @@ function validate() {
 function settings() {
   const { type, size, showText, mask, skip } = appliedSettings;
   return {
-    type,
+    type: state.mapMode ? 'qr' : type,
     size,
     preset: PRESETS[size],
     showText,
@@ -249,7 +272,7 @@ function renderGenerate() {
   el.wrapSkip.hidden = duplicates === 0;
   el.skipText.textContent = `ข้ามค่าที่ซ้ำ (${fmt(duplicates)} รายการ)`;
 
-  const extraCols = extraColumns();
+  const extraCols = exportExtraColumns();
   el.wrapIncludeExtra.hidden = extraCols.length === 0;
   const names = extraCols.map(columnName).filter(Boolean).join(' / ');
   el.includeExtraText.textContent = names
@@ -266,7 +289,7 @@ function renderGenerate() {
   el.download.disabled = busy || Boolean(state.exportWorker) || el.importBtn.disabled;
   el.generate.setAttribute('aria-busy', String(busy));
   el.download.setAttribute('aria-busy', String(busy));
-  const typeLabel = { both: 'QR + Barcode', qr: 'QR', barcode: 'Barcode' }[s.type];
+  const typeLabel = state.mapMode ? 'QR แผนที่' : { both: 'QR + Barcode', qr: 'QR', barcode: 'Barcode' }[s.type];
   const downloadRows = ready ? exportCount() : s.skipProblems ? n : state.results.length;
   $('settings-badge').textContent = `${typeLabel} · ${s.preset.label}`;
   if (busy) return;
@@ -282,7 +305,11 @@ function renderGenerate() {
 }
 
 function extraColumns() {
-  return (state.table[0] || []).map((_, c) => c).filter((c) => c !== state.col);
+  return (state.table[0] || []).map((_, c) => c).filter((c) => c !== state.col && c !== state.longitudeCol);
+}
+
+function exportExtraColumns() {
+  return state.mapMode ? (state.table[0] || []).map((_, c) => c) : extraColumns();
 }
 
 function exportCount() {
@@ -353,7 +380,7 @@ function finishExport(message) {
 function download(parts) {
   if (!state.codes || state.job || state.exportWorker) return;
   const s = state.codesFor;
-  const extraCols = extraColumns();
+  const extraCols = exportExtraColumns();
   const exportData = {
     results: state.results,
     source: dataRows(),
@@ -363,7 +390,7 @@ function download(parts) {
     includeExtra: appliedSettings.includeExtra,
   };
   const extraHeaders = extraCols.map((c) => columnName(c) || `คอลัมน์ ${colLetter(c)}`);
-  const valueHeader = columnName(state.col);
+  const valueHeader = state.mapMode ? 'ลิงก์ Google Maps' : columnName(state.col);
   const moveFocus = document.activeElement === el.download;
   clearExportDownload(el.exportSave);
   el.exportToast.hidden = false;
@@ -532,23 +559,39 @@ function renderOptions() {
   el.fieldColumn.hidden = width === 0;
   el.column.disabled = width < 2;
   el.hasHeader.checked = state.hasHeader;
+  el.mapMode.hidden = width === 0;
+  el.mapMode.setAttribute('aria-pressed', String(state.mapMode));
+  el.mapColumns.hidden = width === 0 || !state.mapMode;
 
   const head = state.table[0] || [];
   const sampleRow = state.table[state.hasHeader ? 1 : 0] || [];
-  el.column.innerHTML = head
-    .map((_, c) => {
-      const hint = state.hasHeader ? head[c] : sampleRow[c];
-      const text = hint ? `คอลัมน์ ${colLetter(c)}: ${hint.slice(0, 24)}` : `คอลัมน์ ${colLetter(c)}`;
-      return `<option value="${c}">${escapeHtml(text)}</option>`;
-    })
-    .join('');
+  const columnLabels = head.map((_, c) => {
+    const hint = state.hasHeader ? head[c] : sampleRow[c];
+    return hint ? `คอลัมน์ ${colLetter(c)}: ${hint.slice(0, 24)}` : `คอลัมน์ ${colLetter(c)}`;
+  });
+  el.column.innerHTML = columnLabels.map((label, c) => `<option value="${c}">${escapeHtml(label)}</option>`).join('');
   el.column.value = String(state.col);
+  const columnLabel = state.mapMode
+    ? (state.longitudeCol === null ? 'คอลัมน์พิกัด' : 'คอลัมน์ละติจูด')
+    : 'คอลัมน์ที่จะสร้างรหัส';
+  el.column.setAttribute('aria-label', columnLabel);
+  el.column.title = columnLabel;
+  if (state.mapMode) {
+    const choices = columnLabels.map((label, c) => c === state.col ? '' : `<option value="${c}">${escapeHtml(label)}</option>`);
+    el.longitude.innerHTML = '<option value="">อยู่ในคอลัมน์เดียวกัน</option>' + choices.join('');
+    el.longitude.value = state.longitudeCol ?? '';
+    el.longitude.disabled = width < 2;
+    el.mapCoordinateExample.textContent = state.longitudeCol === null
+      ? 'พิกัดคอลัมน์เดียว เช่น 13.7563, 100.5018'
+      : `ละติจูดมาจากคอลัมน์ ${colLetter(state.col)} ที่เลือกด้านบน`;
+  }
 }
 
 function valueHtml(r) {
   if (r.status === STATUS.EMPTY) return '<span class="value value--none">ว่าง</span>';
-  const text = r.status === STATUS.SCIENTIFIC ? r.raw : r.value;
-  return `<span class="value${r.status === STATUS.SCIENTIFIC ? ' value--raw' : ''}" title="${escapeHtml(text)}">${escapeHtml(text)}</span>`;
+  const invalid = r.status === STATUS.SCIENTIFIC || r.status === STATUS.INVALID_COORDINATES;
+  const text = r.coordinates?.replace(',', ', ') ?? (invalid ? r.raw : r.value);
+  return `<span class="value${invalid ? ' value--raw' : ''}" title="${escapeHtml(text)}">${escapeHtml(text)}</span>`;
 }
 
 function codesHtml(index) {
@@ -582,7 +625,7 @@ function rowHtml(r, index, source, extraCols, wantBarcode) {
     ${state.codes ? codesHtml(index) : ''}
     <td class="ledger__stub${compactStatus ? ' ledger__stub--compact' : ''}" role="cell">
       <span class="stub">
-        <span class="mark mark--${r.status}">${ICONS[r.status]}</span>
+        <span class="mark mark--${r.status}">${ICONS[r.status] ?? ICONS.format}</span>
         <span class="stub__text"><b>${escapeHtml(d.label)}</b>${d.detail ? `<small>${escapeHtml(d.detail)}</small>` : ''}${
           qrOnly ? `<small class="stub__qronly">${escapeHtml(qrOnly)}</small>` : ''
         }</span>
@@ -720,16 +763,17 @@ function render() {
   const qrOnly = wantBarcode
     ? state.results.filter((r) => r.status === STATUS.VALID && !r.barcode.ok).length
     : 0;
-  const order = [STATUS.DUPLICATE, STATUS.SCIENTIFIC, STATUS.TOOLONG, STATUS.EMPTY];
+  const order = [STATUS.DUPLICATE, STATUS.INVALID_COORDINATES, STATUS.SCIENTIFIC, STATUS.TOOLONG, STATUS.EMPTY];
   const names = {
     [STATUS.DUPLICATE]: 'ซ้ำ',
+    [STATUS.INVALID_COORDINATES]: 'อ่านพิกัดไม่ได้',
     [STATUS.SCIENTIFIC]: 'ถูก Excel แปลงเป็น E+',
     [STATUS.TOOLONG]: 'ยาวเกิน QR',
     [STATUS.EMPTY]: 'ว่าง',
   };
   const tallies = order
     .filter((s) => counts[s])
-    .map((s) => `<span class="tally tally--${s}"><span class="mark mark--${s}">${ICONS[s]}</span>${names[s]} ${fmt(counts[s])}</span>`);
+    .map((s) => `<span class="tally tally--${s}"><span class="mark mark--${s}">${ICONS[s] ?? ICONS.format}</span>${names[s]} ${fmt(counts[s])}</span>`);
   if (qrOnly) tallies.push(`<span class="tally"><span class="mark mark--info">${ICONS.info}</span>ได้เฉพาะ QR ${fmt(qrOnly)}</span>`);
   if (!problem && valid && !(settings().type === 'barcode' && qrOnly)) tallies.unshift(`<span class="tally tally--valid"><span class="mark mark--valid">${ICONS.valid}</span>ทุกแถวพร้อมสร้าง</span>`);
   el.breakdown.innerHTML = tallies.join('');
@@ -737,7 +781,7 @@ function render() {
   renderAlerts(counts);
 
   const extraCols = extraColumns();
-  el.thSerial.textContent = columnName(state.col) || 'ข้อมูล';
+  el.thSerial.textContent = state.mapMode ? 'พิกัด' : (columnName(state.col) || 'ข้อมูล');
   const headRow = el.thSerial.parentElement;
   headRow.querySelectorAll('.ledger__extra-th').forEach((th) => th.remove());
   for (const c of extraCols) {
@@ -813,20 +857,46 @@ document.addEventListener('paste', (e) => {
   el.paste.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertFromPaste' }));
 });
 
-el.column.addEventListener('change', () => {
-  state.col = Number(el.column.value);
+function refreshInputResults() {
+  if (inputTimer !== null) {
+    readInput();
+    return;
+  }
   validate();
   renderOptions();
   render();
   renderGutter();
+}
+
+el.mapMode.addEventListener('click', () => {
+  if (inputTimer !== null) readInput();
+  state.mapMode = !state.mapMode;
+  if (state.mapMode) {
+    selectMapColumns();
+  } else {
+    const width = state.table[0]?.length ?? 0;
+    state.col = state.normalLayout.column < width ? state.normalLayout.column : guessColumn(state.table);
+    state.hasHeader = state.normalLayout.hasHeader;
+    state.normalLayout = null;
+    state.longitudeCol = null;
+  }
+  refreshInputResults();
+});
+
+el.column.addEventListener('change', () => {
+  state.col = Number(el.column.value);
+  if (state.col === state.longitudeCol) state.longitudeCol = null;
+  refreshInputResults();
+});
+
+el.longitude.addEventListener('change', () => {
+  state.longitudeCol = el.longitude.value === '' ? null : Number(el.longitude.value);
+  refreshInputResults();
 });
 
 el.hasHeader.addEventListener('change', () => {
   state.hasHeader = el.hasHeader.checked;
-  validate();
-  renderOptions();
-  render();
-  renderGutter();
+  refreshInputResults();
 });
 
 el.paste.addEventListener('scroll', () => {
@@ -1078,9 +1148,9 @@ el.rows.addEventListener('click', (e) => {
   const index = Number(btn.dataset.index);
   const c = state.codes.get(index);
   const r = state.results[index];
-  el.viewerTitle.textContent = `แถว ${index + 1}: ${r.value}`;
+  el.viewerTitle.textContent = `แถว ${index + 1}: ${r.coordinates ?? r.value}`;
   el.viewerBody.innerHTML = [
-    c.qr ? `<figure><img src="${c.qr.url}" width="${c.qr.w}" height="${c.qr.h}" alt="QR Code ของแถว ${index + 1}" /><figcaption>QR Code</figcaption></figure>` : '',
+    c.qr ? `<figure><img src="${c.qr.url}" width="${c.qr.w}" height="${c.qr.h}" alt="QR Code ของแถว ${index + 1}" /><figcaption>${r.coordinates ? 'Google Maps' : 'QR Code'}</figcaption></figure>` : '',
     c.barcode ? `<figure>${c.barcode.svg}<figcaption>Barcode (Code 128)</figcaption></figure>` : '',
   ].join('');
   el.viewer.showModal();
@@ -1155,6 +1225,8 @@ function renderBarcodeSettings() {
 
 function openSettings() {
   applySettingsValues(appliedSettings);
+  $('settings-type-section').hidden = state.mapMode;
+  $('settings-barcode-section').hidden = state.mapMode;
   renderBarcodeSettings();
   settingsBackdrop.hidden = false;
   settingsDrawer.inert = false;

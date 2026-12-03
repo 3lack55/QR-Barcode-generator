@@ -26,7 +26,7 @@ export function maskValue(value) {
 export function selectTargets(results, { skipProblems, type }) {
   const out = [];
   results.forEach((r, index) => {
-    if (r.status === STATUS.EMPTY || r.status === STATUS.SCIENTIFIC || r.status === STATUS.TOOLONG) return;
+    if (r.status !== STATUS.VALID && r.status !== STATUS.DUPLICATE) return;
     if (skipProblems && r.status !== STATUS.VALID) return;
     if (type === 'barcode' && !r.barcode.ok) return;
     out.push({ index, value: r.value, barcodeOk: r.barcode.ok });

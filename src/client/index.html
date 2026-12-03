@@ -106,6 +106,8 @@
                 </div>
                 <div class="paste-tools" id="paste-tools">
                   <input type="file" id="file-input" accept=".xlsx,.xlsm,.csv,.txt,.tsv" hidden />
+                  <button type="button" class="btn btn--secondary btn--sm map-mode" id="btn-map-mode"
+                    aria-pressed="false" aria-controls="map-columns" hidden>QR แผนที่</button>
                   <button
                     type="button"
                     class="btn btn--tool btn--icon-only"
@@ -146,6 +148,12 @@
                     <span class="icon" data-icon="trash"></span>
                   </button>
                 </div>
+              </div>
+
+              <div class="map-columns col-picker__field" id="map-columns" hidden>
+                <label for="map-longitude">ลองจิจูด</label>
+                <select id="map-longitude" aria-describedby="map-coordinate-example"></select>
+                <small id="map-coordinate-example">พิกัดคอลัมน์เดียว เช่น 13.7563, 100.5018</small>
               </div>
 
               <div class="paste-box" id="paste-box">
@@ -285,7 +293,7 @@
       </div>
 
       <div class="drawer__body">
-        <div class="drawer__section">
+        <div class="drawer__section" id="settings-type-section">
           <span class="drawer__label" id="lbl-type">ชนิดรหัส</span>
           <div class="type-cards" role="radiogroup" aria-labelledby="lbl-type">
             <label class="type-card">
@@ -352,7 +360,7 @@
           </div>
         </div>
 
-        <div class="drawer__section">
+        <div class="drawer__section" id="settings-barcode-section">
           <span class="drawer__label">การแสดงผล Barcode</span>
           <div class="switch-list">
             <label class="switch-row" id="wrap-show-text">

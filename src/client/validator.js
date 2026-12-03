@@ -7,6 +7,7 @@ export const STATUS = {
   SCIENTIFIC: 'scientific', // Excel แปลงตัวเลขยาวเป็น 1.23457E+12 (ค่าเดิมหายไปแล้ว)
   DUPLICATE: 'duplicate',
   TOOLONG: 'toolong', // ยาวเกินกว่าที่ QR ใส่ได้
+  INVALID_COORDINATES: 'invalid-coordinates',
 };
 
 /** QR version 40 ระดับแก้ไขข้อผิดพลาด M โหมด byte ใส่ได้สูงสุด 2,331 ไบต์ */

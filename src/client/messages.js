@@ -16,6 +16,11 @@ export function describeStatus(row) {
       return { label: `ซ้ำกับแถว ${row.duplicateOf + 1}`, detail: 'ค่านี้มีอยู่แล้วด้านบน' };
     case STATUS.TOOLONG:
       return { label: 'ยาวเกินกว่าที่ QR ใส่ได้', detail: 'QR ใส่ได้ประมาณ 2,300 ตัวอักษรอังกฤษ หรือ 770 ตัวอักษรไทย ให้แบ่งข้อมูลให้สั้นลง' };
+    case STATUS.INVALID_COORDINATES:
+      return {
+        label: 'อ่านพิกัดไม่ได้',
+        detail: 'ตรวจว่าพิกัดมีทั้งละติจูด (−90 ถึง 90) และลองจิจูด (−180 ถึง 180) เช่น 13.7563, 100.5018',
+      };
     default:
       return { label: row.status, detail: '' };
   }
