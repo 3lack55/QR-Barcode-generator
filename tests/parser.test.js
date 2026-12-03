@@ -42,6 +42,29 @@ describe('parseTable', () => {
     ]);
   });
 
+  it('keeps an unclosed opening quote as text instead of swallowing the rows after it', () => {
+    expect(parseTable('a\n",-.##@%$~`\n062 138\n098 567 7890')).toEqual([
+      ['a'], ['",-.##@%$~`'], ['062 138'], ['098 567 7890'],
+    ]);
+    expect(parseTable('"abc\tx\ny')).toEqual([['"abc', 'x'], ['y', '']]);
+  });
+
+  it('keeps typed quotes that Excel would not have added (no tab, newline or quote inside)', () => {
+    expect(parseTable('",-.##@%$~` "\nnext')).toEqual([['",-.##@%$~` "'], ['next']]);
+    expect(parseTable('"abc"\tx')).toEqual([['"abc"', 'x']]);
+  });
+
+  it('treats a closing quote that is not followed by a tab or line break as text', () => {
+    expect(parseTable('"line1\nline2" more\nnext')).toEqual([['"line1'], ['line2" more'], ['next']]);
+  });
+
+  it('stays fast when many lines start with an unclosed quote', () => {
+    const text = '"x\n'.repeat(50_000);
+    const started = performance.now();
+    expect(parseTable(text)).toHaveLength(50_000);
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
+
   it('keeps a quote in the middle of an unquoted cell as text', () => {
     expect(parseTable('5" pipe\tb')).toEqual([['5" pipe', 'b']]);
   });

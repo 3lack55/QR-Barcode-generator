@@ -46,8 +46,25 @@ describe('Google Maps coordinates', () => {
 
   it('keeps signs and supports numeric boundaries', () => {
     expect(parseCoordinates('13.5 S 100.5 W')).toEqual([-13.5, -100.5]);
-    expect(parseCoordinates('0,0')).toEqual([0, 0]);
-    expect(parseCoordinates('-90,180')).toEqual([-90, 180]);
+    expect(parseCoordinates('0.0, 0.0')).toEqual([0, 0]);
+    expect(parseCoordinates('-90.0,180.0')).toEqual([-90, 180]);
+  });
+
+  it.each([
+    ['062 138'], ['13 100'], ['13, 100'], ['13,100'], ['098 567 7890'], ['13', '100'], ['13.7563', '100'], ['13 100.5'],
+  ])('does not treat whole numbers without decimals as coordinates: %s', (first, second) => {
+    expect(parseCoordinates(first, second)).toBeNull();
+  });
+
+  it('still accepts whole degrees when the text says they are coordinates', () => {
+    expect(parseCoordinates('13N 100E')).toEqual([13, 100]);
+    expect(parseCoordinates('13°, 100°')).toEqual([13, 100]);
+    expect(parseCoordinates('lat 13 long 100')).toEqual([13, 100]);
+  });
+
+  it('does not pin rows of phone numbers or short numbers', () => {
+    const rows = parseTable(['หมา', '123', '911', '062 138', '098 567 7890'].join('\n'));
+    expect(detectMapRows(rows, 0).some(Boolean)).toBe(false);
   });
 
   it('detects labeled source columns without guessing unnamed columns', () => {
@@ -99,8 +116,12 @@ describe('Google Maps coordinates', () => {
   });
 
   it('does not pick among competing numeric columns or rows with conflicting order', () => {
-    expect(mapColumnsFromValues([['4', '14.58', '102.12'], ['5', '14.59', '102.13']], 0)).toBeNull();
+    expect(mapColumnsFromValues([['4.5', '14.58', '102.12'], ['5.5', '14.59', '102.13']], 0)).toBeNull();
     expect(mapColumnsFromValues([['14.58', '102.12'], ['102.13', '14.59']], 0)).toBeNull();
+  });
+
+  it('ignores a whole-number ID column next to Lat/Long columns', () => {
+    expect(mapColumnsFromValues([['4', '14.58', '102.12'], ['5', '14.59', '102.13']], 0)).toEqual({ column: 1, longitude: 2 });
   });
 
   it('deduplicates locations, preserves ordinary rows, and encodes the Maps URL', () => {

@@ -45,6 +45,9 @@ function parseAngle(input) {
   if (direction && axis !== null && axis !== direction[0]) return null;
   if (prefix) text = text.slice(prefix[0].length).trim();
   if (suffix) text = text.slice(0, -1).trim();
+  // ตัวเลขล้วนที่ไม่มีทศนิยม (เช่น 062 138, เบอร์โทร) ไม่นับเป็นพิกัด
+  // ยกเว้นมีสิ่งที่บอกชัดว่าเป็นพิกัด: ป้าย lat/long, ทิศ N/S/E/W หรือสัญลักษณ์องศา ลิปดา
+  if (!label && !direction && !/[°'"dm]/i.test(text) && !/[.,]\d|\de[+-]?\d/i.test(text)) return null;
 
   let value;
   if (DECIMAL.test(text)) {

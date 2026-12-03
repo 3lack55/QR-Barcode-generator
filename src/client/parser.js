@@ -29,23 +29,15 @@ export function parseTable(text) {
 
   while (i < s.length) {
     const ch = s[i];
-    // เซลล์ที่ขึ้นต้นด้วย " (ไม่นับช่องว่างนำหน้า) คือเซลล์แบบ quoted
+    // เซลล์ที่ขึ้นต้นด้วย " (ไม่นับช่องว่างนำหน้า) อาจเป็นเซลล์ที่ Excel ครอบ "..." ไว้
     if (ch === '"' && cell.trim() === '') {
-      cell = '';
-      i++;
-      while (i < s.length) {
-        if (s[i] === '"') {
-          if (s[i + 1] === '"') {
-            cell += '"';
-            i += 2;
-            continue;
-          }
-          i++;
-          break;
-        }
-        cell += s[i++];
+      const quoted = readQuoted(s, i);
+      if (quoted) {
+        cell = quoted.value;
+        i = quoted.end;
+        continue;
       }
-      continue;
+      // ไม่ใช่รูปแบบของ Excel (เช่น พิมพ์ " เองแล้วไม่ปิด) → เก็บ " เป็นตัวอักษรธรรมดา
     }
     if (ch === '\t') endCell();
     else if (ch === '\n') endRow();
@@ -55,6 +47,36 @@ export function parseTable(text) {
   endRow();
 
   return rows.map((r) => (r.length < width ? [...r, ...Array(width - r.length).fill('')] : r));
+}
+
+/**
+ * อ่านเซลล์ "..." ที่เริ่มที่ตำแหน่ง start แบบที่ Excel / Google Sheets copy ออกมา
+ * Excel ครอบเฉพาะเซลล์ที่มี tab, ขึ้นบรรทัด หรือ " (เขียนเป็น "") และปิดด้วย " ตามด้วย tab / ขึ้นบรรทัด / จบข้อความ
+ * ถ้าไม่ตรงรูปแบบนี้ คืน null ให้ถือว่า " เป็นตัวอักษรที่ผู้ใช้พิมพ์เอง (ไม่กินแถวถัดไป)
+ * หยุดที่ " ตัวแรกที่ไม่ได้เป็นคู่ "" จึงไม่สแกนยาวซ้ำ ๆ แม้มีหลายบรรทัดขึ้นต้นด้วย "
+ */
+function readQuoted(s, start) {
+  let value = '';
+  let i = start + 1;
+  let needed = false;
+  while (i < s.length) {
+    const ch = s[i];
+    if (ch === '"') {
+      if (s[i + 1] === '"') {
+        value += '"';
+        needed = true;
+        i += 2;
+        continue;
+      }
+      const next = s[i + 1];
+      const closed = next === undefined || next === '\t' || next === '\n' || next === '\r';
+      return closed && needed ? { value, end: i + 1 } : null;
+    }
+    if (ch === '\t' || ch === '\n') needed = true;
+    value += ch;
+    i++;
+  }
+  return null;
 }
 
 /**
