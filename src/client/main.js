@@ -8,7 +8,7 @@ import { inspectInput } from './input-data.js';
 import { generateAll } from './generator.js';
 import ExportWorker from './export-worker.js?worker&inline';
 import InputWorker from './input-worker.js?worker&inline';
-import { inAppBrowser, externalBrowserUrl, shareableExportFile, startExportDownload } from './download.js';
+import { inAppBrowser, externalBrowserUrl, shareableExportFile, exportDownloadUrl, startExportDownload } from './download.js';
 import { problemsTsv } from './report.js';
 import { readImportFile, rowsToTsv } from './importer.js';
 
@@ -86,10 +86,14 @@ const el = {
   exportPercent: $('export-percent'),
   exportProgress: $('export-progress'),
   exportProgressFill: $('export-progress-fill'),
+  exportFilename: $('export-filename'),
   exportOpenBrowser: $('export-open-browser'),
   exportFile: $('export-file'),
   exportShare: $('export-share'),
   exportAction: $('export-action'),
+  exportRecovery: $('export-recovery'),
+  exportCopyInput: $('export-copy-input'),
+  exportCopyStatus: $('export-copy-status'),
   wrapIncludeExtra: $('wrap-include-extra'),
   includeExtra: $('include-extra'),
   includeExtraText: $('include-extra-text'),
@@ -535,46 +539,63 @@ function finishExport(message) {
 let readyExport = null;
 
 function resetExportActions() {
+  const url = readyExport?.url;
+  // A browser may still be reading the file when the user closes the toast.
+  if (url) setTimeout(() => URL.revokeObjectURL(url), 60_000);
   readyExport = null;
   el.exportFile.hidden = true;
+  el.exportFile.removeAttribute('href');
   el.exportShare.hidden = true;
   el.exportOpenBrowser.hidden = true;
+  el.exportFilename.hidden = true;
+  el.exportRecovery.hidden = true;
+  el.exportRecovery.open = false;
+  el.exportCopyStatus.textContent = '';
 }
 
-function showReadyExport(data, format) {
+function showReadyExport(data, format, sourceText) {
   const app = inAppBrowser();
   const kind = data.parts > 1 ? 'ZIP' : (format === 'pdf' ? 'PDF' : 'Excel');
   const label = data.parts > 1 ? `${kind} (${fmt(data.parts)} ไฟล์)` : `${kind} (${fmt(data.count)} แถว)`;
   const file = shareableExportFile(data.blob, data.name);
-  readyExport = { ...data, file };
-  el.exportShare.hidden = !file;
-  if (app) {
-    const url = [document.documentElement.dataset.appUrl, document.referrer, location.href]
-      .map((value) => externalBrowserUrl(value, app)).find(Boolean);
-    if (url) {
-      el.exportOpenBrowser.href = url;
-      el.exportOpenBrowser.hidden = false;
-    }
+  let url;
+  try {
+    url = exportDownloadUrl(data.blob);
+    el.exportFile.href = url;
+    el.exportFile.download = data.name;
     el.exportFile.hidden = false;
-    const detail = file ? '' : ' ถ้าดาวน์โหลดไม่ได้ ให้คัดลอกข้อมูลก่อนใช้เมนู ⋯ เปิดในเบราว์เซอร์';
-    finishExport(`${label} พร้อมแล้ว${detail}`);
-    if (el.exportToast.contains(document.activeElement)) el.exportFile.focus({ preventScroll: true });
-    return;
+  } catch {
+    // Sharing and opening the site in another browser can still work.
+    el.exportRecovery.open = true;
+  }
+  readyExport = { url, file, sourceText };
+  el.exportFilename.textContent = data.name;
+  el.exportFilename.hidden = false;
+  el.exportShare.hidden = !file;
+  el.exportRecovery.hidden = false;
+  const browserUrl = [document.documentElement.dataset.appUrl, document.referrer, location.href]
+    .map((value) => externalBrowserUrl(value, app)).find(Boolean);
+  if (browserUrl) {
+    el.exportOpenBrowser.href = browserUrl;
+    el.exportOpenBrowser.hidden = false;
   }
 
-  try {
-    startExportDownload(data.blob, data.name);
-    finishExport(`เริ่มดาวน์โหลด ${label} แล้ว`);
-  } catch {
-    el.exportFile.hidden = false;
-    finishExport(`${label} พร้อมแล้ว กดดาวน์โหลดไฟล์อีกครั้ง`);
+  finishExport(`สร้างไฟล์ ${label} เสร็จแล้ว`);
+  if (url && el.exportToast.contains(document.activeElement)) el.exportFile.focus({ preventScroll: true });
+
+  if (!app) {
+    try {
+      startExportDownload(data.blob, data.name);
+    } catch {
+      el.exportRecovery.open = true;
+    }
   }
-  if (el.exportFile.hidden && !file) readyExport = null;
 }
 
 function download(parts, format) {
   if (inputLoading || inputFailed || !state.codes || state.job || state.exportWorker) return;
   const s = state.codesFor;
+  const sourceText = el.paste.value;
   const extraCols = exportExtraColumns();
   const exportData = {
     results: state.results,
@@ -608,7 +629,7 @@ function download(parts, format) {
       if (data.type === 'progress') {
         updateExportProgress(data.percent, data.phase, data.part, data.parts);
       } else if (data.type === 'complete') {
-        showReadyExport(data, format);
+        showReadyExport(data, format, sourceText);
       } else {
         finishExport(errorMessage);
       }
@@ -1343,10 +1364,14 @@ async function copyText(text) {
     ta.style.position = 'fixed';
     ta.style.opacity = '0';
     document.body.appendChild(ta);
-    ta.select();
-    const ok = document.execCommand('copy');
-    ta.remove();
-    return ok;
+    try {
+      ta.select();
+      return document.execCommand('copy');
+    } catch {
+      return false;
+    } finally {
+      ta.remove();
+    }
   }
 }
 
@@ -1387,13 +1412,14 @@ el.exportForm.addEventListener('submit', (e) => {
   download(split ? exportPreference.splitCount : 1, format);
 });
 $('export-options-cancel').addEventListener('click', () => el.exportDialog.close());
-el.exportFile.addEventListener('click', () => {
-  if (!readyExport) return;
-  try {
-    startExportDownload(readyExport.blob, readyExport.name);
-  } catch {
-    el.exportStatus.textContent = 'ดาวน์โหลดไม่ได้จากหน้าต่างนี้ ลองแชร์ไฟล์หรือเปิดในเบราว์เซอร์';
-  }
+el.exportCopyInput.addEventListener('click', async () => {
+  const current = readyExport;
+  if (!current) return;
+  const copied = await copyText(current.sourceText);
+  if (current !== readyExport) return;
+  el.exportCopyStatus.textContent = copied
+    ? 'คัดลอกแล้ว เปิดเว็บในเบราว์เซอร์แล้ววางข้อมูลเพื่อสร้างไฟล์ใหม่'
+    : 'คัดลอกไม่ได้ ให้เลือกและคัดลอกข้อความจากช่องวางข้อมูล';
 });
 el.exportShare.addEventListener('click', async () => {
   const current = readyExport;
@@ -1402,8 +1428,8 @@ el.exportShare.addEventListener('click', async () => {
     await navigator.share({ files: [current.file] });
   } catch (error) {
     if (readyExport === current && error?.name !== 'AbortError') {
-      el.exportFile.hidden = false;
-      el.exportStatus.textContent = 'แชร์ไฟล์จากหน้าต่างนี้ไม่ได้ ลองดาวน์โหลดไฟล์';
+      el.exportRecovery.open = true;
+      el.exportCopyStatus.textContent = 'แชร์ไฟล์ไม่ได้ ลองกดดาวน์โหลดหรือเปิดในเบราว์เซอร์';
     }
   }
 });

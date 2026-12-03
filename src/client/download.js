@@ -35,14 +35,19 @@ export function shareableExportFile(blob, name, browser = navigator) {
   }
 }
 
+export function exportDownloadUrl(blob, browser = navigator) {
+  // Generic bytes keep iOS from opening a native document preview instead of downloading.
+  const attachment = isAppleMobile(browser) ? blob.slice(0, blob.size, 'application/octet-stream') : blob;
+  return URL.createObjectURL(attachment);
+}
+
 export function startExportDownload(blob, name, browser = navigator) {
   if (!isAppleMobile(browser)) {
     saveAs(blob, name);
     return;
   }
 
-  // Generic bytes avoid asking iOS to preview the spreadsheet as a native document.
-  const url = URL.createObjectURL(blob.slice(0, blob.size, 'application/octet-stream'));
+  const url = exportDownloadUrl(blob, browser);
   const link = document.createElement('a');
   link.href = url;
   link.download = name;

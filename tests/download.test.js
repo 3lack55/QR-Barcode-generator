@@ -1,7 +1,7 @@
 import { resolveObjectURL } from 'node:buffer';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { saveAs } from 'file-saver';
-import { inAppBrowser, externalBrowserUrl, shareableExportFile, startExportDownload } from '../src/client/download.js';
+import { inAppBrowser, externalBrowserUrl, shareableExportFile, exportDownloadUrl, startExportDownload } from '../src/client/download.js';
 
 vi.mock('file-saver', () => ({ saveAs: vi.fn() }));
 
@@ -15,6 +15,21 @@ afterEach(() => {
 });
 
 describe('export download handoff', () => {
+  it('keeps an independent, readable URL for the completed file', async () => {
+    const file = new Blob(['%PDF-1.7'], { type: 'application/pdf' });
+    const desktop = { userAgent: 'Chrome', maxTouchPoints: 0 };
+    for (const [browser, type] of [[iphone, 'application/octet-stream'], [desktop, 'application/pdf']]) {
+      const href = exportDownloadUrl(file, browser);
+      try {
+        const attachment = resolveObjectURL(href);
+        expect(attachment.type).toBe(type);
+        expect(await attachment.text()).toBe('%PDF-1.7');
+      } finally {
+        URL.revokeObjectURL(href);
+      }
+    }
+  });
+
   it.each([[iphone, 'codes.xlsx'], [ipad, 'codes.zip']])('automatically clicks an attached download link on iOS', async (browser, filename) => {
     vi.useFakeTimers();
     const link = { click: vi.fn(), remove: vi.fn() };
