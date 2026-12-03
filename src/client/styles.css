@@ -651,10 +651,35 @@ textarea {
   min-width: 0;
 }
 
-.map-mode[aria-pressed='true'] {
-  border-color: var(--accent-border);
-  background: var(--accent-soft);
+.map-mode.btn {
+  gap: 6px;
+  font-weight: 600;
+}
+
+.map-mode .icon {
+  width: 16px;
+  height: 16px;
   color: var(--accent-deep);
+}
+
+.map-mode[aria-pressed='false']:hover {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+}
+
+.map-mode[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.map-mode[aria-pressed='true'] .icon {
+  color: inherit;
+}
+
+.map-mode[aria-pressed='true']:hover {
+  border-color: var(--accent-hover);
+  background: var(--accent-hover);
 }
 
 .map-columns {
