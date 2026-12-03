@@ -912,6 +912,12 @@ tbody[data-filter='problem'] tr.row--valid {
   color: var(--ink-2);
 }
 
+/* แสดงแถวเพิ่ม (ตารางแสดงทีละ 500 แถว) */
+.more {
+  display: flex;
+  margin: 12px auto 16px;
+}
+
 /* ---------- จอแคบ ---------- */
 @media (max-width: 960px) {
   .workspace {

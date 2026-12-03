@@ -128,3 +128,18 @@ describe('buildWorkbook', () => {
     expect(ws.views[0]).toMatchObject({ state: 'frozen', ySplit: 1 });
   });
 });
+
+describe('large data (more than 2,000 rows)', () => {
+  it('exports every row into one workbook, nothing dropped', async () => {
+    const n = 2500;
+    const big = Array.from({ length: n }, (_, i) => ({ value: `ITEM-${i}`, status: 'valid' }));
+    const img = { url: pngDataUrl(4, 4), w: 4, h: 4 };
+    const bigCodes = new Map(big.map((_, i) => [i, { qr: img }]));
+    const rows = exportRows({ results: big, source: big.map((r) => [r.value]), extraCols: [], codes: bigCodes, skipProblems: true, includeExtra: false });
+    expect(rows).toHaveLength(n);
+    const wb = await buildWorkbook(rows, { extraHeaders: [], hasQr: true, hasBarcode: false });
+    const ws = wb.getWorksheet(1);
+    expect(ws.rowCount).toBe(n + 1);
+    expect(ws.getRow(n + 1).getCell(2).value).toBe(`ITEM-${n - 1}`);
+  });
+});

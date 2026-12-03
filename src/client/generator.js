@@ -44,15 +44,24 @@ export function makeBarcode(id, preset, textOpts, canvas = document.createElemen
   return { url: canvas.toDataURL('image/png'), w: canvas.width, h: canvas.height };
 }
 
+/** แบ่งแถว 0..total เป็นก้อนละ size แถว  @returns {[number, number][]} ช่วง [เริ่ม, จบ) */
+export function chunkRanges(total, size) {
+  const out = [];
+  for (let a = 0; a < total; a += size) out.push([a, Math.min(a + size, total)]);
+  return out;
+}
+
 /**
- * สร้างรหัสทีละช่วงเวลาสั้น ๆ (~50ms) แล้วคืนเวลาให้หน้าจอ เพื่อไม่ให้ browser ค้าง
+ * สร้างรหัสเป็นก้อน (ก้อนละ chunkSize แถว) จนครบทุกแถว ไม่มีการตัดทิ้ง
+ * ในแต่ละก้อนทำทีละช่วงเวลาสั้น ๆ (~50ms) แล้วคืนเวลาให้หน้าจอ เพื่อไม่ให้ browser ค้าง
  * @param {{index:number,value:string,barcodeOk:boolean}[]} targets
  * @param {{preset, type:'both'|'qr'|'barcode', showText:boolean, mask:boolean}} settings
- * @param {(done:number,total:number)=>void} onProgress
+ * @param {(done:number,total:number,chunk:number,chunks:number)=>void} onProgress
  * @param {{cancelled:boolean}} signal
+ * @param {{chunkSize?:number}} [opts]
  * @returns {Promise<Map<number,{qr?:{url,w,h},barcode?:{url,w,h}}>>}
  */
-export async function generateAll(targets, settings, onProgress, signal = { cancelled: false }) {
+export async function generateAll(targets, settings, onProgress, signal = { cancelled: false }, { chunkSize = 1000 } = {}) {
   const out = new Map();
   const qrCanvas = document.createElement('canvas');
   const bcCanvas = document.createElement('canvas');
@@ -63,20 +72,25 @@ export async function generateAll(targets, settings, onProgress, signal = { canc
       channel.port1.onmessage = resolve;
       channel.port2.postMessage(null);
     });
-  let i = 0;
-  while (i < targets.length) {
-    if (signal.cancelled) break;
-    const sliceEnd = performance.now() + 50; // ~20 ครั้ง/วินาที: progress ยังลื่น แต่เสียเวลาสลับน้อย
-    while (i < targets.length && performance.now() < sliceEnd) {
-      const t = targets[i++];
-      const codes = {};
-      if (settings.type !== 'barcode') codes.qr = makeQr(t.value, settings.preset, qrCanvas);
-      // ข้อมูลที่ Barcode ใส่ไม่ได้ (ภาษาไทย / ยาวเกิน) ได้เฉพาะ QR
-      if (settings.type !== 'qr' && t.barcodeOk) codes.barcode = makeBarcode(t.value, settings.preset, settings, bcCanvas);
-      out.set(t.index, codes);
+  const chunks = chunkRanges(targets.length, chunkSize);
+  for (let c = 0; c < chunks.length && !signal.cancelled; c++) {
+    let [i, end] = chunks[c];
+    while (i < end) {
+      if (signal.cancelled) break;
+      const sliceEnd = performance.now() + 50; // ~20 ครั้ง/วินาที: progress ยังลื่น แต่เสียเวลาสลับน้อย
+      while (i < end && performance.now() < sliceEnd) {
+        const t = targets[i++];
+        const codes = {};
+        if (settings.type !== 'barcode') codes.qr = makeQr(t.value, settings.preset, qrCanvas);
+        // ข้อมูลที่ Barcode ใส่ไม่ได้ (ภาษาไทย / ยาวเกิน) ได้เฉพาะ QR
+        if (settings.type !== 'qr' && t.barcodeOk) codes.barcode = makeBarcode(t.value, settings.preset, settings, bcCanvas);
+        out.set(t.index, codes);
+      }
+      onProgress(i, targets.length, c + 1, chunks.length);
+      await yieldToPage();
     }
-    onProgress(i, targets.length);
-    await yieldToPage();
+    // จบก้อน: พักด้วย setTimeout ให้ browser วาดหน้าจอและเก็บกวาดหน่วยความจำก่อนเริ่มก้อนถัดไป
+    if (c < chunks.length - 1) await new Promise((r) => setTimeout(r, 0));
   }
   channel.port1.close();
   return out;

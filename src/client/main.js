@@ -11,7 +11,9 @@ import { saveAs } from 'file-saver';
 import { problemsTsv } from './report.js';
 import { readImportFile, rowsToTsv } from './importer.js';
 
-const MAX_ROWS = 2000;
+const CHUNK_SIZE = 1000; // สร้างรหัสทีละก้อน (ข้อมูลกี่แถวก็ได้ ไม่ตัดทิ้ง)
+const PAGE_SIZE = 500; // ตารางแสดงทีละ 500 แถว ข้อมูลหลักหมื่นหน้าเว็บจะไม่หน่วง
+const BIG_ROWS = 5000; // เกินนี้แจ้งว่าจะใช้เวลานานขึ้น
 
 const $ = (id) => document.getElementById(id);
 const el = {
@@ -35,6 +37,7 @@ const el = {
   rows: $('rows'),
   thSerial: $('th-serial'),
   filterEmpty: $('filter-empty'),
+  more: $('btn-more'),
   filters: document.querySelectorAll('.filter'),
   thCodes: $('th-codes'),
   showText: $('show-text'),
@@ -65,6 +68,7 @@ const state = {
   col: 0, // คอลัมน์ที่จะสร้างรหัส
   hasHeader: false,
   filter: 'all',
+  shown: PAGE_SIZE, // จำนวนแถวที่แสดงในตาราง (กด "แสดงเพิ่ม" เพื่อเพิ่ม)
   results: [],
   undoText: null,
   importedFrom: null, // { name, sheet? } เมื่อข้อมูลมาจากไฟล์ (ล้างเมื่อแก้ข้อความเอง)
@@ -114,7 +118,7 @@ function renderGutter() {
 }
 
 function dataRows() {
-  return (state.hasHeader ? state.table.slice(1) : state.table).slice(0, MAX_ROWS);
+  return state.hasHeader ? state.table.slice(1) : state.table;
 }
 
 function totalDataRows() {
@@ -127,6 +131,7 @@ function columnName(c) {
 
 function validate() {
   state.results = validateValues(dataRows().map((r) => r[state.col]));
+  state.shown = PAGE_SIZE;
   // ข้อมูลเปลี่ยน → รหัสชุดเดิมใช้ไม่ได้แล้ว
   if (state.job) state.job.cancelled = true;
   state.job = null;
@@ -246,16 +251,19 @@ async function generate() {
   state.job = job;
   renderGenerate(); // รหัสชุดเดิม (ถ้ามี) ยังแสดงในตารางจนกว่าชุดใหม่จะเสร็จ
   el.generate.textContent = `กำลังสร้าง… 0 / ${fmt(list.length)}`;
+  const chunks = Math.ceil(list.length / CHUNK_SIZE);
   el.progressFill.style.transform = 'scaleX(0)';
   el.note.textContent = '';
 
   // ให้ฟอนต์ใต้ Barcode โหลดเสร็จก่อนวาดลง canvas
   await document.fonts.load(`500 ${s.preset.fontSize}px "Chakra Petch"`).catch(() => {});
 
-  const codes = await generateAll(list, s, (done, total) => {
-    el.generate.textContent = `กำลังสร้าง… ${fmt(done)} / ${fmt(total)}`;
+  el.note.textContent = chunks > 1 ? `แบ่งสร้างเป็น ${fmt(chunks)} ก้อน ก้อนละ ${fmt(CHUNK_SIZE)} แถว ดาวน์โหลดได้ไฟล์เดียวครบทุกแถว` : '';
+  const codes = await generateAll(list, s, (done, total, chunk, chunkCount) => {
+    const part = chunkCount > 1 ? ` (ก้อน ${fmt(chunk)}/${fmt(chunkCount)})` : '';
+    el.generate.textContent = `กำลังสร้าง… ${fmt(done)} / ${fmt(total)}${part}`;
     el.progressFill.style.transform = `scaleX(${done / total})`;
-  }, job);
+  }, job, { chunkSize: CHUNK_SIZE });
 
   if (state.job !== job) return; // ถูกยกเลิกหรือข้อมูลเปลี่ยนระหว่างทาง
   state.job = null;
@@ -329,9 +337,9 @@ function rowHtml(r, index, source, extraCols, wantBarcode) {
 function renderAlerts(counts) {
   const parts = [];
   const total = totalDataRows();
-  if (total > MAX_ROWS) {
-    parts.push(alertHtml('checksum', `วางได้สูงสุด ${fmt(MAX_ROWS)} แถวต่อครั้ง`,
-      `ตอนนี้มี ${fmt(total)} แถว ระบบตรวจเฉพาะ ${fmt(MAX_ROWS)} แถวแรก แบ่งข้อมูลที่เหลือไปทำรอบถัดไป`));
+  if (total > BIG_ROWS) {
+    parts.push(alertHtml('info', `ข้อมูล ${fmt(total)} แถว จะแบ่งสร้างเป็นก้อนละ ${fmt(CHUNK_SIZE)} แถว`,
+      'ใช้เวลานานขึ้น (ประมาณ 10–20 วินาทีต่อ 2,000 แถว มือถืออาจนานกว่า) และไฟล์ Excel จะใหญ่ขึ้น (ราว 5 MB ต่อ 1,000 แถว) ระหว่างนี้อย่าปิดหน้าเว็บ เมื่อเสร็จจะดาวน์โหลดได้เป็นไฟล์เดียวครบทุกแถว'));
   }
   if (counts[STATUS.SCIENTIFIC]) {
     parts.push(alertHtml('checksum', `Excel แปลงตัวเลข ${fmt(counts[STATUS.SCIENTIFIC])} แถวเป็นรูปแบบ 1.23457E+12`,
@@ -401,25 +409,45 @@ function render() {
   const extraName = extraCols.map(columnName).filter(Boolean).join(' / ');
   el.thSerial.textContent = extraName ? `${valueName} และ ${extraName}` : valueName;
 
-  const source = dataRows();
-  el.rows.innerHTML = state.results.map((r, i) => rowHtml(r, i, source[i], extraCols, wantBarcode)).join('');
-  // ใส่ภาพทีหลังผ่าน DOM: เร็วกว่าให้ browser parse data URL หลาย MB ใน HTML
-  if (state.codes) {
-    el.rows.querySelectorAll('.codes').forEach((btn) => {
-      const c = state.codes.get(Number(btn.dataset.index));
-      btn.querySelectorAll('img').forEach((img) => (img.src = c[img.dataset.kind].url));
-    });
-  }
-  applyFilter();
+  renderRows();
 }
 
-function applyFilter() {
+/** เลขแถวที่ผ่านตัวกรองปัจจุบัน */
+function filteredIndexes() {
+  const out = [];
+  state.results.forEach((r, i) => {
+    if (state.filter === 'all' || (state.filter === 'valid') === (r.status === STATUS.VALID)) out.push(i);
+  });
+  return out;
+}
+
+/** วาดตารางเฉพาะ state.shown แถวแรกที่ผ่านตัวกรอง (append = ต่อท้ายแถวที่วาดไว้แล้ว) */
+function renderRows({ append = false } = {}) {
+  const idx = filteredIndexes();
+  const from = append ? el.rows.rows.length : 0;
+  const slice = idx.slice(from, state.shown);
+  const extraCols = extraColumns();
+  const wantBarcode = settings().type !== 'qr';
+  const source = dataRows();
+  const html = slice.map((i) => rowHtml(state.results[i], i, source[i], extraCols, wantBarcode)).join('');
+  if (append) el.rows.insertAdjacentHTML('beforeend', html);
+  else el.rows.innerHTML = html;
+  // ใส่ภาพทีหลังผ่าน DOM: เร็วกว่าให้ browser parse data URL หลาย MB ใน HTML
+  if (state.codes) {
+    el.rows.querySelectorAll('.codes:not([data-ready])').forEach((btn) => {
+      const c = state.codes.get(Number(btn.dataset.index));
+      btn.querySelectorAll('img').forEach((img) => (img.src = c[img.dataset.kind].url));
+      btn.dataset.ready = '';
+    });
+  }
+
   el.rows.dataset.filter = state.filter;
   el.filters.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.filter === state.filter)));
-  const valid = state.results.filter((r) => r.status === STATUS.VALID).length;
-  const shown = state.filter === 'all' ? state.results.length : state.filter === 'valid' ? valid : state.results.length - valid;
-  el.filterEmpty.hidden = shown > 0;
+  el.filterEmpty.hidden = idx.length > 0;
   el.filterEmpty.textContent = state.filter === 'problem' ? 'ไม่มีรายการที่ต้องแก้ไข' : 'ยังไม่มีรายการที่พร้อมสร้าง';
+  const rest = idx.length - Math.min(state.shown, idx.length);
+  el.more.hidden = rest <= 0;
+  el.more.textContent = `แสดงอีก ${fmt(Math.min(PAGE_SIZE, rest))} แถว (แสดงอยู่ ${fmt(idx.length - rest)} จาก ${fmt(idx.length)})`;
 }
 
 // ---------- เหตุการณ์ ----------
@@ -461,7 +489,8 @@ el.paste.addEventListener('scroll', () => {
 el.filters.forEach((b) =>
   b.addEventListener('click', () => {
     state.filter = b.dataset.filter;
-    applyFilter();
+    state.shown = PAGE_SIZE;
+    renderRows();
   }),
 );
 
@@ -576,6 +605,11 @@ $('btn-copy-problems').addEventListener('click', async () => {
   label.textContent = ok ? `คัดลอกแล้ว ${fmt(n)} รายการ นำไปวางใน Excel ได้เลย` : 'คัดลอกไม่สำเร็จ ลองอีกครั้ง';
   clearTimeout(copyTimer);
   copyTimer = setTimeout(() => (label.textContent = 'คัดลอกรายการที่ต้องแก้ไข'), 3000);
+});
+
+el.more.addEventListener('click', () => {
+  state.shown += PAGE_SIZE;
+  renderRows({ append: true });
 });
 
 el.generate.addEventListener('click', generate);
